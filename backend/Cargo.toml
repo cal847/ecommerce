@@ -6,10 +6,11 @@ edition = "2024"
 [dependencies]
 anyhow = "1.0.105"
 axum = "0.8.9"
+chrono = { version = "0.4.45", features = ["serde"] }
 dotenvy = "0.15.7"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
-sqlx = { version = "0.9.1", features = ["runtime-tokio", "tls-rustls", "postgres", "uuid", "chrono", "migrate", "macros"] }
+sqlx = { version = "0.9.1", features = ["runtime-tokio", "tls-rustls", "postgres", "uuid", "chrono", "migrate", "macros", "json"] }
 thiserror = "2.0.21"
 tokio = { version = "1.54.1", features = ["full"] }
 tower-http = { version = "0.7.1", features = ["cors", "trace", "compression-gzip"] }

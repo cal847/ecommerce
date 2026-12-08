@@ -11,6 +11,17 @@ CREATE TABLE users (
     is_active     BOOLEAN NOT NULL DEFAULT TRUE,
     created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+    CHECK (phone IS NOT NULL OR email IS NOT NULL)
+);
+
+CREATE TABLE oauth_identities (
+    id               UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id          UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    provider         TEXT NOT NULL,            -- 'google'
+    provider_user_id TEXT NOT NULL,            -- the provider's stable "sub"
+    email            TEXT,
+    created_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
+    UNIQUE (provider, provider_user_id)
 );
 
 CREATE TABLE refresh_tokens (

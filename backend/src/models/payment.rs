@@ -1,0 +1,78 @@
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+
+#[derive(sqlx::Type, Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[sqlx(type_name = "reservation_status", rename_all = "snake_case")]
+#[serde(rename_all = "snake_case")]
+pub enum ReservationStatus {
+    Active,
+    Consumed,
+    Released,
+}
+
+#[derive(sqlx::FromRow, Serialize, Debug, Clone)]
+pub struct StockReservation {
+    pub id: Uuid,
+    pub order_id: Uuid,
+    pub variant_id: Uuid,
+    pub quantity: i32,
+    pub status: ReservationStatus,
+    pub expires_at: DateTime<Utc>,
+    pub created_at: DateTime<Utc>,
+}
+
+#[derive(sqlx::Type, Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[sqlx(type_name = "payment_status", rename_all = "snake_case")]
+#[serde(rename_all = "snake_case")]
+pub enum PaymentStatus {
+    Pending,
+    Succeeded,
+    Failed,
+    Cancelled,
+    TimedOut,
+}
+
+#[derive(sqlx::FromRow, Serialize, Debug, Clone)]
+pub struct Payment {
+    pub id: Uuid,
+    pub order_id: Uuid,
+    pub status: PaymentStatus,
+    pub phone: String,
+    pub amount_cents: i64,
+    pub merchant_request_id: Option<String>,
+    pub checkout_request_id: Option<String>,
+    pub mpesa_receipt: Option<String>,
+    pub result_code: Option<i32>,
+    pub result_desc: Option<String>,
+    
+    // internal, don't expose raw Safaricom payloads
+    #[serde(skip_serializing)] 
+    pub raw_callback: Option<serde_json::Value>,
+    
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+}
+
+#[derive(sqlx::Type, Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[sqlx(type_name = "delivery_status", rename_all = "snake_case")]
+#[serde(rename_all = "snake_case")]
+pub enum DeliveryStatus {
+    Unassigned,
+    Assigned,
+    PickedUp,
+    Delivered,
+    Failed,
+}
+
+#[derive(sqlx::FromRow, Serialize, Debug, Clone)]
+pub struct Delivery {
+    pub id: Uuid,
+    pub order_id: Uuid,
+    pub rider_id: Option<Uuid>,
+    pub status: DeliveryStatus,
+    pub assigned_at: Option<DateTime<Utc>>,
+    pub delivered_at: Option<DateTime<Utc>>,
+    pub notes: Option<String>,
+    pub created_at: DateTime<Utc>,
+}
