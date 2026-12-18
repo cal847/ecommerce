@@ -65,6 +65,16 @@ pub enum DeliveryStatus {
     Failed,
 }
 
+impl DeliveryStatus {
+    pub fn can_transition_to(self, next: DeliveryStatus) -> bool {
+        use DeliveryStatus::*;
+        matches!(
+            (self, next),
+            (Assigned, PickedUp) | (PickedUp, Delivered) | (PickedUp, Failed)
+        )
+    }
+}
+
 #[derive(sqlx::FromRow, Serialize, Debug, Clone)]
 pub struct Delivery {
     pub id: Uuid,

@@ -1,6 +1,6 @@
 use chrono::{DateTime, Utc};
-use serde::{Deserialize, Serialize}
-use uuid::Uuid
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
 
 #[derive(sqlx::FromRow, Serialize, Debug, Clone)]
 pub struct Category {

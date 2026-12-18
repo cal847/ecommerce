@@ -5,8 +5,8 @@ CREATE TABLE users (
     id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     phone         TEXT NOT NULL UNIQUE,          -- normalized 2547XXXXXXXX
     email         TEXT UNIQUE,                   -- optional
-    password_hash TEXT NOT NULL,
-    full_name     TEXT NOT NULL,
+    password_hash TEXT,
+    full_name     TEXT,
     role          user_role NOT NULL DEFAULT 'customer',
     is_active     BOOLEAN NOT NULL DEFAULT TRUE,
     created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),

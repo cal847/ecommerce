@@ -3,10 +3,19 @@ Defines the data shape of users
 */
 
 use chrono::{DateTime, Utc};
-use serde::{Desirialize, Serialize};
+use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-#[derive(sqlx::Type, Serialize, Desirialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(
+    sqlx::Type,
+    Serialize,
+    Deserialize,
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq
+)]
 #[sqlx(type_name = "user_role", rename_all = "snake_case")]
 #[serde(rename_all = "snake_case")]
 pub enum UserRole {
@@ -23,7 +32,7 @@ pub struct User {
 
     // Skip password hash
     #[serde(skip_serializing)]
-    pub password_hush: Option<String>,
+    pub password_hash: Option<String>,
 
     pub full_name: Option<String>,
     pub role: UserRole,
@@ -42,7 +51,7 @@ pub struct CreateUserRequest {
 
 #[derive(Deserialize, Debug)]
 pub struct LoginRequest {
-    pub identifier: String, // phone or email
+    pub phone_or_email: String, // phone or email
     pub password: String,
 }
 
