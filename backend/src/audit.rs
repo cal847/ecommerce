@@ -1,5 +1,5 @@
-use uuid::Uuid;
 use crate::error::AppResult;
+use uuid::Uuid;
 
 /// Works with a pool OR a transaction (`&mut *tx`), so admin changes and their
 /// audit row commit or roll back together.
@@ -21,7 +21,11 @@ where
         "INSERT INTO audit_log (actor_id, action, entity_type, entity_id, metadata)
          VALUES ($1, $2, $3, $4, $5)",
     )
-    .bind(actor).bind(action).bind(etype).bind(eid).bind(metadata)
+    .bind(actor)
+    .bind(action)
+    .bind(etype)
+    .bind(eid)
+    .bind(metadata)
     .execute(db)
     .await?;
     tracing::info!(target: "audit", action, actor = ?actor, "audit event");

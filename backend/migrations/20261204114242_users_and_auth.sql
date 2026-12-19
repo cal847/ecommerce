@@ -3,7 +3,7 @@ CREATE TYPE user_role AS ENUM ('customer', 'admin', 'rider');
 
 CREATE TABLE users (
     id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    phone         TEXT NOT NULL UNIQUE,          -- normalized 2547XXXXXXXX
+    phone         TEXT UNIQUE,          -- normalized 2547XXXXXXXX
     email         TEXT UNIQUE,                   -- optional
     password_hash TEXT,
     full_name     TEXT,

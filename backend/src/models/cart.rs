@@ -1,4 +1,3 @@
-
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -7,7 +6,7 @@ use uuid::Uuid;
 pub struct Cart {
     pub id: Uuid,
     pub token: Uuid,
-    pub user_id: Option<Uuid>, 
+    pub user_id: Option<Uuid>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -22,5 +21,5 @@ pub struct CartItem {
 #[derive(Deserialize, Debug)]
 pub struct AddToCart {
     pub variant_id: Uuid,
-    pub quantity: i32, 
+    pub quantity: i32,
 }

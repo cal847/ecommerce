@@ -1,7 +1,7 @@
+use crate::{auth::jwt, error::AppResult, models::users::User, state::AppState};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
-use crate::{auth::jwt, error::AppResult, models::users::User, state::AppState};
 
 #[derive(Serialize)]
 pub struct TokenPair {
@@ -16,7 +16,10 @@ pub fn hash_refresh(raw: &str) -> String {
 
 pub async fn issue_pair(state: &AppState, user: &User) -> AppResult<TokenPair> {
     let access = jwt::issue_access(
-        &state.config.jwt_secret, user.id, user.role, state.config.access_ttl_secs,
+        &state.config.jwt_secret,
+        user.id,
+        user.role,
+        state.config.access_ttl_secs,
     )?;
 
     let raw = format!("{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple());
@@ -30,5 +33,9 @@ pub async fn issue_pair(state: &AppState, user: &User) -> AppResult<TokenPair> {
     .execute(&state.db)
     .await?;
 
-    Ok(TokenPair { access_token: access, refresh_token: raw, expires_in: state.config.access_ttl_secs })
+    Ok(TokenPair {
+        access_token: access,
+        refresh_token: raw,
+        expires_in: state.config.access_ttl_secs,
+    })
 }

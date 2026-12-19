@@ -1,7 +1,7 @@
 use axum::{
-    http::{header, HeaderValue, StatusCode},
-    response::{IntoResponse, Response},
     Json,
+    http::{HeaderValue, StatusCode, header},
+    response::{IntoResponse, Response},
 };
 use serde_json::json;
 
@@ -74,10 +74,14 @@ impl IntoResponse for AppError {
             }
         };
 
-        let mut res = (status, Json(json!({ "error": { "code": code, "message": message } })))
+        let mut res = (
+            status,
+            Json(json!({ "error": { "code": code, "message": message } })),
+        )
             .into_response();
         if let AppError::TooManyRequests { retry_after_secs } = &self {
-            res.headers_mut().insert(header::RETRY_AFTER, HeaderValue::from(*retry_after_secs));
+            res.headers_mut()
+                .insert(header::RETRY_AFTER, HeaderValue::from(*retry_after_secs));
         }
         res
     }

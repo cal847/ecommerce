@@ -1,6 +1,6 @@
-use std::sync::Arc;
-use sqlx::PgPool;
 use crate::{auth::google::GoogleKeys, config::Config};
+use sqlx::PgPool;
+use std::sync::Arc;
 
 #[derive(Clone)]
 pub struct AppState {

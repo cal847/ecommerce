@@ -1,15 +1,19 @@
-use axum::{extract::{Path, Query, State}, routing::{get, patch}, Json, Router};
-use chrono::{DateTime, Utc};
-use serde::{Deserialize, Serialize};
-use serde_json::json;
-use uuid::Uuid;
 use crate::{
     auth::extractor::RiderUser,
     error::{AppError, AppResult},
     models::{order::OrderStatus, payment::DeliveryStatus},
-    pagination::{clamp, Page},
+    pagination::{Page, clamp},
     state::AppState,
 };
+use axum::{
+    Json, Router,
+    extract::{Path, Query, State},
+    routing::{get, patch},
+};
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+use serde_json::json;
+use uuid::Uuid;
 
 pub fn router() -> Router<AppState> {
     Router::new()
@@ -55,8 +59,10 @@ async fn list_my_deliveries(
     let (total,): (i64,) = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT COUNT(*) FROM deliveries d WHERE {MINE}"
     )))
-    .bind(rider.id).bind(p.status)
-    .fetch_one(&state.db).await?;
+    .bind(rider.id)
+    .bind(p.status)
+    .fetch_one(&state.db)
+    .await?;
 
     let items = sqlx::query_as::<_, RiderDelivery>(sqlx::AssertSqlSafe(format!(
         "SELECT d.id, d.order_id, o.order_number, d.status, o.customer_name, o.customer_phone,
@@ -66,10 +72,19 @@ async fn list_my_deliveries(
          ORDER BY d.assigned_at DESC NULLS LAST, d.id
          LIMIT $3 OFFSET $4"
     )))
-    .bind(rider.id).bind(p.status).bind(per_page).bind((page - 1) * per_page)
-    .fetch_all(&state.db).await?;
+    .bind(rider.id)
+    .bind(p.status)
+    .bind(per_page)
+    .bind((page - 1) * per_page)
+    .fetch_all(&state.db)
+    .await?;
 
-    Ok(Json(Page { items, page, per_page, total }))
+    Ok(Json(Page {
+        items,
+        page,
+        per_page,
+        total,
+    }))
 }
 
 #[derive(Deserialize)]
@@ -97,10 +112,14 @@ async fn update_status(
     };
     let note = req.note.as_deref().map(str::trim).filter(|n| !n.is_empty());
     if note.is_some_and(|n| n.len() > 500) {
-        return Err(AppError::Validation("note must be under 500 characters".into()));
+        return Err(AppError::Validation(
+            "note must be under 500 characters".into(),
+        ));
     }
     if req.status == DeliveryStatus::Failed && note.is_none() {
-        return Err(AppError::Validation("a note explaining the failed delivery is required".into()));
+        return Err(AppError::Validation(
+            "a note explaining the failed delivery is required".into(),
+        ));
     }
 
     let mut tx = state.db.begin().await?;
@@ -109,19 +128,24 @@ async fn update_status(
     let row: Option<(Uuid, DeliveryStatus)> = sqlx::query_as(
         "SELECT order_id, status FROM deliveries WHERE id = $1 AND rider_id = $2 FOR UPDATE",
     )
-    .bind(id).bind(rider.id)
-    .fetch_optional(&mut *tx).await?;
+    .bind(id)
+    .bind(rider.id)
+    .fetch_optional(&mut *tx)
+    .await?;
     let (order_id, current) = row.ok_or(AppError::NotFound("delivery"))?;
 
     if !current.can_transition_to(req.status) {
         return Err(AppError::Conflict(format!(
-            "a delivery that is {current:?} cannot be marked {:?}", req.status
+            "a delivery that is {current:?} cannot be marked {:?}",
+            req.status
         )));
     }
 
     let (order_status,): (OrderStatus,) =
         sqlx::query_as("SELECT status FROM orders WHERE id = $1 FOR UPDATE")
-            .bind(order_id).fetch_one(&mut *tx).await?;
+            .bind(order_id)
+            .fetch_one(&mut *tx)
+            .await?;
     if !order_status.can_transition_to(new_order_status) {
         return Err(AppError::Conflict(format!(
             "order is {order_status:?}; it cannot move to {new_order_status:?} yet"
@@ -135,18 +159,29 @@ async fn update_status(
              notes = COALESCE($3, notes)
          WHERE id = $1",
     )
-    .bind(id).bind(req.status).bind(note)
-    .execute(&mut *tx).await?;
+    .bind(id)
+    .bind(req.status)
+    .bind(note)
+    .execute(&mut *tx)
+    .await?;
 
     sqlx::query("UPDATE orders SET status = $2, updated_at = now() WHERE id = $1")
-        .bind(order_id).bind(new_order_status).execute(&mut *tx).await?;
+        .bind(order_id)
+        .bind(new_order_status)
+        .execute(&mut *tx)
+        .await?;
 
     sqlx::query(
         "INSERT INTO order_status_history (order_id, from_status, to_status, changed_by, note)
          VALUES ($1, $2, $3, $4, $5)",
     )
-    .bind(order_id).bind(order_status).bind(new_order_status).bind(rider.id).bind(note)
-    .execute(&mut *tx).await?;
+    .bind(order_id)
+    .bind(order_status)
+    .bind(new_order_status)
+    .bind(rider.id)
+    .bind(note)
+    .execute(&mut *tx)
+    .await?;
 
     tx.commit().await?;
 
@@ -157,5 +192,7 @@ async fn update_status(
             rider = %rider.id, delivery_id = %id, order_id = %order_id,
             status = ?req.status, "delivery status updated"),
     }
-    Ok(Json(json!({ "id": id, "status": req.status, "order_status": new_order_status })))
+    Ok(Json(
+        json!({ "id": id, "status": req.status, "order_status": new_order_status }),
+    ))
 }
