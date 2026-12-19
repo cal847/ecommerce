@@ -3,6 +3,7 @@ use axum::{
     Router,
     body::Body,
     http::{Request, StatusCode},
+    extract::ConnectInfo,
 };
 use backend::{
     auth::{google::GoogleKeys, jwt},
@@ -13,13 +14,13 @@ use backend::{
 use http_body_util::BodyExt;
 use serde_json::{Value, json};
 use sqlx::PgPool;
-use std::sync::Arc;
+use std::{sync::Arc, net::SocketAddr};
 use tower::ServiceExt;
 use uuid::Uuid;
 
 pub const SECRET: &str = "test-secret-test-secret-test-secret-123";
 
-pub fn app(pool: PgPool) -> Router {
+pub fn state(pool: PgPool) -> AppState {
     let config = Config {
         database_url: String::new(),
         port: 0,
@@ -28,12 +29,11 @@ pub fn app(pool: PgPool) -> Router {
         access_ttl_secs: 900,
         cors_origins: vec![],
     };
-    backend::routes::router(AppState {
-        db: pool,
-        config: Arc::new(config),
-        google: Arc::new(GoogleKeys::new()),
-        // dummy_hash: Arc::from("unused"),
-    })
+    AppState { db: pool, config: Arc::new(config), google: Arc::new(GoogleKeys::new()) }
+}
+
+pub fn app(pool: PgPool) -> Router {
+    backend::routes::router(state(pool))
 }
 
 /// Inserts a user directly (no argon2 cost) and returns a valid access token.
@@ -66,13 +66,19 @@ pub async fn send(
         }
         None => Body::empty(),
     };
-    let res = app.clone().oneshot(req.body(body).unwrap()).await.unwrap();
+
+    let mut request = req.body(body).unwrap();
+    request
+        .extensions_mut()
+        .insert(ConnectInfo(SocketAddr::from(([127, 0, 0, 1], 3000))));
+    let res = app.clone().oneshot(request).await.unwrap();
     let status = res.status();
     let bytes = res.into_body().collect().await.unwrap().to_bytes();
-    (
-        status,
-        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
-    )
+    let parsed = serde_json::from_slice(&bytes).unwrap_or_else(|_| {
+    eprintln!("non-JSON body: {}", String::from_utf8_lossy(&bytes));
+        Value::Null
+    });
+    (status, parsed)
 }
 
 pub async fn make_product(

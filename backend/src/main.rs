@@ -11,7 +11,7 @@
 };
 
 use sqlx::postgres::PgPoolOptions;
-use tower_http::{compression::CompressionLayer, trace::TraceLayer};
+// use tower_http::{compression::CompressionLayer, trace::TraceLayer};
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
@@ -41,10 +41,8 @@ async fn main() -> anyhow::Result<()> {
         config: std::sync::Arc::new(cfg),
         google: std::sync::Arc::new(auth::google::GoogleKeys::new()),
     };
-
-    let app = routes::router(state)
-        .layer(TraceLayer::new_for_http())
-        .layer(CompressionLayer::new());
+    // let config = state.config.clone();
+    let app = routes::app(state);
 
     let listener = tokio::net::TcpListener::bind(("0.0.0.0", port)).await?;
     tracing::info!("listening on {}", listener.local_addr()?);
