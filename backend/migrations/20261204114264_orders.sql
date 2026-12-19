@@ -21,10 +21,14 @@ CREATE TABLE orders (
     total_cents        BIGINT NOT NULL CHECK (total_cents = subtotal_cents + delivery_fee_cents),
     created_at         TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at         TIMESTAMPTZ NOT NULL DEFAULT now()
+    idempotency_scope  TEXT,   
+    idempotency_key  TEXT,   
 );
 CREATE INDEX orders_user_idx ON orders(user_id);
 CREATE INDEX orders_status_idx ON orders(status, created_at);
-
+CREATE UNIQUE INDEX orders_idempotency_idx
+    ON orders (idempotency_scope, idempotency_key) WHERE idempotency_key IS NOT NULL;
+    
 -- Snapshots: later price/name changes must not rewrite history.
 CREATE TABLE order_items (
     id               UUID PRIMARY KEY DEFAULT gen_random_uuid(),

@@ -6,6 +6,7 @@ use crate::{
     models::catalogue::*,
     pagination::Page,
     state::AppState,
+    validator::validate_shillings,
 };
 use axum::{
     Json, Router,
@@ -65,15 +66,15 @@ fn clean(field: &str, v: &str, max: usize) -> AppResult<String> {
     Ok(v.to_string())
 }
 
-fn validate_price(price_cents: i64) -> AppResult<()> {
-    // M-Pesa moves whole shillings only, so we only allow whole-shilling prices.
-    if price_cents <= 0 || price_cents > 100_000_000 || price_cents % 100 != 0 {
-        return Err(AppError::Validation(
-            "price_cents must be a positive whole number of shillings (a multiple of 100)".into(),
-        ));
-    }
-    Ok(())
-}
+// fn validate_shillings(price_cents: i64) -> AppResult<()> {
+//     // M-Pesa moves whole shillings only, so we only allow whole-shilling prices.
+//     if price_cents <= 0 || price_cents > 100_000_000 || price_cents % 100 != 0 {
+//         return Err(AppError::Validation(
+//             "price_cents must be a positive whole number of shillings (a multiple of 100)".into(),
+//         ));
+//     }
+//     Ok(())
+// }
 
 fn validate_variant(v: &CreateVariant) -> AppResult<()> {
     let sku_ok = (1..=64).contains(&v.sku.len())
@@ -86,7 +87,7 @@ fn validate_variant(v: &CreateVariant) -> AppResult<()> {
         ));
     }
     clean("variant name", &v.name, 100)?;
-    validate_price(v.price_cents)?;
+    validate_shillings(v.price_cents)?;
     if !(0..=1_000_000).contains(&v.stock_on_hand) {
         return Err(AppError::Validation(
             "stock_on_hand must be between 0 and 1,000,000".into(),
@@ -443,7 +444,7 @@ async fn update_variant(
         .map(|n| clean("variant name", n, 100))
         .transpose()?;
     if let Some(p) = req.price_cents {
-        validate_price(p)?;
+        validate_shillings(p)?;
     }
 
     let mut tx = state.db.begin().await?;
@@ -749,9 +750,9 @@ mod tests {
 
     #[test]
     fn prices_must_be_whole_shillings() {
-        assert!(validate_price(5000).is_ok());
-        assert!(validate_price(5050).is_err());
-        assert!(validate_price(0).is_err());
-        assert!(validate_price(-100).is_err());
+        assert!(validate_shillings(5000).is_ok());
+        assert!(validate_shillings(5050).is_err());
+        assert!(validate_shillings(0).is_err());
+        assert!(validate_shillings(-100).is_err());
     }
 }
