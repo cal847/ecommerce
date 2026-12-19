@@ -1,14 +1,4 @@
- use backend::{
-    audit,
-    auth,
-    config,
-    error,
-    models,
-    normalize_phone_no,
-    pagination,
-    routes,
-    state
-};
+use backend::{audit, auth, config, error, models, normalize_phone_no, pagination, routes, state};
 
 use sqlx::postgres::PgPoolOptions;
 // use tower_http::{compression::CompressionLayer, trace::TraceLayer};
@@ -41,7 +31,8 @@ async fn main() -> anyhow::Result<()> {
         config: std::sync::Arc::new(cfg),
         google: std::sync::Arc::new(auth::google::GoogleKeys::new()),
     };
-    // let config = state.config.clone();
+    
+    backend::jobs::spawn_cart_cleanup(state.db.clone());
     let app = routes::app(state);
 
     let listener = tokio::net::TcpListener::bind(("0.0.0.0", port)).await?;
