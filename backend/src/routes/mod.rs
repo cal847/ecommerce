@@ -1,7 +1,12 @@
+use crate::{auth::extractor::AdminUser, state::AppState};
+use axum::{
+    Router,
+    http::{HeaderName, HeaderValue, Method, Request, StatusCode, header},
+    routing::get,
+};
 use std::{sync::Arc, time::Duration};
-use axum::{http::{header, HeaderName, HeaderValue, Method, Request, StatusCode}, routing::get, Router};
 use tower::ServiceBuilder;
-use tower_governor::{governor::GovernorConfigBuilder, GovernorLayer};
+use tower_governor::{GovernorLayer, governor::GovernorConfigBuilder};
 use tower_http::{
     cors::CorsLayer,
     limit::RequestBodyLimitLayer,
@@ -10,19 +15,22 @@ use tower_http::{
     timeout::TimeoutLayer,
     trace::TraceLayer,
 };
-use crate::{auth::extractor::AdminUser, state::AppState};
 
+mod admin_catalogue;
 mod auth;
 mod health;
-// mod admin_catalogue;
 // mod admin_deliveries;
 mod admin_users;
-// mod catalogue;
+mod catalogue;
 mod rider;
 
-async fn admin_ping(_admin: AdminUser) -> &'static str { "hello admin" }
+async fn admin_ping(_admin: AdminUser) -> &'static str {
+    "hello admin"
+}
 
 pub fn router(state: AppState) -> Router {
+    let admin = admin_users::router().merge(admin_catalogue::router());
+    // .merge(admin_deliveries::router())
     let request_id = HeaderName::from_static("x-request-id");
 
     // Strict limiter for /auth: burst of 5, then one request per 6 seconds, per IP.
@@ -60,7 +68,10 @@ pub fn router(state: AppState) -> Router {
 
     let cors = CorsLayer::new()
         .allow_origin(
-            state.config.cors_origins.iter()
+            state
+                .config
+                .cors_origins
+                .iter()
                 .map(|o| o.parse::<HeaderValue>().expect("valid CORS origin"))
                 .collect::<Vec<_>>(),
         )
@@ -74,18 +85,19 @@ pub fn router(state: AppState) -> Router {
 
     Router::new()
         .route("/health", get(health::health))
-        // .route("/products", get(catalogue::list_products))
-        // .route("/products/{slug}", get(catalogue::get_product))
-        // .nest("/admin", admin)
+        .route("/products", get(catalogue::list_products))
+        .route("/products/{slug}", get(catalogue::get_product))
+        .route("/categories", get(catalogue::list_categories))
         .nest("/rider", rider::router())
         // .route("/admin/ping", get(admin_ping))
         .nest(
             "/auth",
-            auth::router()
-                .layer(GovernorLayer::new(auth_conf))
-                .layer(SetResponseHeaderLayer::overriding(
-                    header::CACHE_CONTROL, HeaderValue::from_static("no-store"),
-                )),
+            auth::router().layer(GovernorLayer::new(auth_conf)).layer(
+                SetResponseHeaderLayer::overriding(
+                    header::CACHE_CONTROL,
+                    HeaderValue::from_static("no-store"),
+                ),
+            ),
         )
         .layer(GovernorLayer::new(global_conf))
         .layer(
@@ -93,8 +105,11 @@ pub fn router(state: AppState) -> Router {
                 .layer(SetRequestIdLayer::new(request_id.clone(), MakeRequestUuid))
                 .layer(
                     TraceLayer::new_for_http().make_span_with(|req: &Request<_>| {
-                        let id = req.headers().get("x-request-id")
-                            .and_then(|v| v.to_str().ok()).unwrap_or("-");
+                        let id = req
+                            .headers()
+                            .get("x-request-id")
+                            .and_then(|v| v.to_str().ok())
+                            .unwrap_or("-");
                         // path() only: query strings can carry tokens.
                         tracing::info_span!("http",
                             method = %req.method(), path = %req.uri().path(), request_id = %id)
@@ -102,16 +117,22 @@ pub fn router(state: AppState) -> Router {
                 )
                 .layer(PropagateRequestIdLayer::new(request_id))
                 .layer(cors)
-                .layer(TimeoutLayer::with_status_code(StatusCode::REQUEST_TIMEOUT, Duration::from_secs(15)))
+                .layer(TimeoutLayer::with_status_code(
+                    StatusCode::REQUEST_TIMEOUT,
+                    Duration::from_secs(15),
+                ))
                 .layer(RequestBodyLimitLayer::new(1024 * 1024)) // 1 MB; image upload gets its own limit later
                 .layer(SetResponseHeaderLayer::overriding(
-                    header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"),
+                    header::X_CONTENT_TYPE_OPTIONS,
+                    HeaderValue::from_static("nosniff"),
                 ))
                 .layer(SetResponseHeaderLayer::overriding(
-                    header::X_FRAME_OPTIONS, HeaderValue::from_static("DENY"),
+                    header::X_FRAME_OPTIONS,
+                    HeaderValue::from_static("DENY"),
                 ))
                 .layer(SetResponseHeaderLayer::overriding(
-                    header::REFERRER_POLICY, HeaderValue::from_static("no-referrer"),
+                    header::REFERRER_POLICY,
+                    HeaderValue::from_static("no-referrer"),
                 )),
         )
         .with_state(state)

@@ -1,12 +1,20 @@
-use axum::{extract::State, routing::{get, post}, Json, Router};
-use serde::{Deserialize, Serialize};
 use crate::{
-    auth::{extractor::AuthUser, password, tokens::{self, TokenPair}},
+    auth::{
+        extractor::AuthUser,
+        password,
+        tokens::{self, TokenPair},
+    },
     error::{AppError, AppResult},
-    models::users::{LoginRequest, CreateUserRequest, User},
+    models::users::{CreateUserRequest, LoginRequest, User},
     normalize_phone_no,
     state::AppState,
 };
+use axum::{
+    Json, Router,
+    extract::State,
+    routing::{get, post},
+};
+use serde::{Deserialize, Serialize};
 
 pub fn router() -> Router<AppState> {
     Router::new()
@@ -35,14 +43,19 @@ async fn register(
 ) -> AppResult<Json<AuthResponse>> {
     let phone = normalize_phone_no::normalize(&req.phone)
         .ok_or_else(|| AppError::Validation("invalid phone number".into()))?;
-    let email = req.email.map(|e| e.trim().to_lowercase()).filter(|e| !e.is_empty());
+    let email = req
+        .email
+        .map(|e| e.trim().to_lowercase())
+        .filter(|e| !e.is_empty());
     if let Some(e) = &email {
         if !e.contains('@') {
             return Err(AppError::Validation("invalid email".into()));
         }
     }
     if req.password.len() < 8 {
-        return Err(AppError::Validation("password must be at least 8 characters".into()));
+        return Err(AppError::Validation(
+            "password must be at least 8 characters".into(),
+        ));
     }
     let full_name = req.full_name.trim().to_string();
     if full_name.is_empty() {
@@ -81,12 +94,14 @@ async fn login(
     let user = if id.contains('@') {
         sqlx::query_as::<_, User>("SELECT * FROM users WHERE email = $1")
             .bind(id.to_lowercase())
-            .fetch_optional(&state.db).await?
+            .fetch_optional(&state.db)
+            .await?
     } else {
         let phone = normalize_phone_no::normalize(id).ok_or(AppError::Unauthorized)?;
         sqlx::query_as::<_, User>("SELECT * FROM users WHERE phone = $1")
             .bind(phone)
-            .fetch_optional(&state.db).await?
+            .fetch_optional(&state.db)
+            .await?
     };
 
     // Same error for "no such user", "OAuth-only account" and "wrong password".
@@ -122,7 +137,8 @@ async fn refresh(
 
     let user = sqlx::query_as::<_, User>("SELECT * FROM users WHERE id = $1 AND is_active")
         .bind(user_id)
-        .fetch_optional(&state.db).await?
+        .fetch_optional(&state.db)
+        .await?
         .ok_or(AppError::Unauthorized)?;
 
     Ok(Json(tokens::issue_pair(&state, &user).await?))
@@ -132,17 +148,22 @@ async fn logout(
     State(state): State<AppState>,
     Json(req): Json<RefreshRequest>,
 ) -> AppResult<Json<serde_json::Value>> {
-    sqlx::query("UPDATE refresh_tokens SET revoked_at = now() WHERE token_hash = $1 AND revoked_at IS NULL")
-        .bind(tokens::hash_refresh(&req.refresh_token))
-        .execute(&state.db).await?;
+    sqlx::query(
+        "UPDATE refresh_tokens SET revoked_at = now() WHERE token_hash = $1 AND revoked_at IS NULL",
+    )
+    .bind(tokens::hash_refresh(&req.refresh_token))
+    .execute(&state.db)
+    .await?;
     Ok(Json(serde_json::json!({ "ok": true })))
 }
 
 async fn me(State(state): State<AppState>, auth: AuthUser) -> AppResult<Json<User>> {
     let user = sqlx::query_as::<_, User>("SELECT * FROM users WHERE id = $1")
         .bind(auth.id)
-        .fetch_optional(&state.db).await?
-        .ok_or_else(|| AppError::NotFound("User not found".into()))?;    Ok(Json(user))
+        .fetch_optional(&state.db)
+        .await?
+        .ok_or_else(|| AppError::NotFound("User not found".into()))?;
+    Ok(Json(user))
 }
 
 #[derive(Deserialize)]
@@ -154,7 +175,10 @@ async fn google_login(
     State(state): State<AppState>,
     Json(req): Json<GoogleLoginRequest>,
 ) -> AppResult<Json<AuthResponse>> {
-    let claims = state.google.verify(&req.id_token, &state.config.google_client_id).await?;
+    let claims = state
+        .google
+        .verify(&req.id_token, &state.config.google_client_id)
+        .await?;
 
     // 1. Already linked?
     let linked = sqlx::query_as::<_, User>(
@@ -163,7 +187,8 @@ async fn google_login(
          WHERE o.provider = 'google' AND o.provider_user_id = $1",
     )
     .bind(&claims.sub)
-    .fetch_optional(&state.db).await?;
+    .fetch_optional(&state.db)
+    .await?;
 
     let user = match linked {
         Some(u) => u,
@@ -172,21 +197,28 @@ async fn google_login(
             if claims.email_verified != Some(true) {
                 return Err(AppError::Validation("Google email is not verified".into()));
             }
-            let email = claims.email.as_ref().map(|e| e.to_lowercase())
+            let email = claims
+                .email
+                .as_ref()
+                .map(|e| e.to_lowercase())
                 .ok_or_else(|| AppError::Validation("Google account has no email".into()))?;
 
             let mut tx = state.db.begin().await?;
             let existing = sqlx::query_as::<_, User>("SELECT * FROM users WHERE email = $1")
                 .bind(&email)
-                .fetch_optional(&mut *tx).await?;
+                .fetch_optional(&mut *tx)
+                .await?;
             let user = match existing {
                 Some(u) => u, // link to the existing account
-                None => sqlx::query_as::<_, User>(
-                    "INSERT INTO users (email, full_name) VALUES ($1, $2) RETURNING *",
-                )
-                .bind(&email)
-                .bind(&claims.name)
-                .fetch_one(&mut *tx).await?,
+                None => {
+                    sqlx::query_as::<_, User>(
+                        "INSERT INTO users (email, full_name) VALUES ($1, $2) RETURNING *",
+                    )
+                    .bind(&email)
+                    .bind(&claims.name)
+                    .fetch_one(&mut *tx)
+                    .await?
+                }
             };
             sqlx::query(
                 "INSERT INTO oauth_identities (user_id, provider, provider_user_id, email)
@@ -195,7 +227,8 @@ async fn google_login(
             .bind(user.id)
             .bind(&claims.sub)
             .bind(&email)
-            .execute(&mut *tx).await?;
+            .execute(&mut *tx)
+            .await?;
             tx.commit().await?;
             user
         }
