@@ -48,10 +48,11 @@ async fn register(
         .map(|e| e.trim().to_lowercase())
         .filter(|e| !e.is_empty());
     if let Some(e) = &email
-        && !e.contains('@') {
-            return Err(AppError::Validation("invalid email".into()));
-        }
-    
+        && !e.contains('@')
+    {
+        return Err(AppError::Validation("invalid email".into()));
+    }
+
     if req.password.len() < 8 {
         return Err(AppError::Validation(
             "password must be at least 8 characters".into(),

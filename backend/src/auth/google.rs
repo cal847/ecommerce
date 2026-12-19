@@ -35,13 +35,13 @@ impl GoogleKeys {
 
     async fn key_for(&self, kid: &str) -> AppResult<DecodingKey> {
         // Fast path: fresh cache hit.
-        if let Some((fetched_at, set)) = &*self.cache.read().await 
-            && fetched_at.elapsed() < Duration::from_secs(3600) 
-                && let Some(jwk) = set.find(kid) {
-                    return DecodingKey::from_jwk(jwk).map_err(|e| AppError::Internal(e.into()));
-                }
-            
-        
+        if let Some((fetched_at, set)) = &*self.cache.read().await
+            && fetched_at.elapsed() < Duration::from_secs(3600)
+            && let Some(jwk) = set.find(kid)
+        {
+            return DecodingKey::from_jwk(jwk).map_err(|e| AppError::Internal(e.into()));
+        }
+
         // Slow path: (re)fetch Google's keys.
         let set: JwkSet = self
             .http
