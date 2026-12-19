@@ -64,7 +64,6 @@ pub struct OrderItem {
     pub quantity: i32,
 }
 
-
 #[derive(sqlx::FromRow, Serialize, Debug, Clone)]
 pub struct OrderStatusHistory {
     pub id: Uuid,

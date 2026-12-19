@@ -90,7 +90,7 @@ pub struct CreateProduct {
     pub category_id: Option<Uuid>,
     pub name: String,
     pub description: Option<String>,
-    pub variants: Vec<CreateVariant>, 
+    pub variants: Vec<CreateVariant>,
     #[serde(default)]
     pub image_urls: Vec<String>,
 }

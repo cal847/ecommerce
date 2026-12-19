@@ -45,11 +45,11 @@ pub struct Payment {
     pub mpesa_receipt: Option<String>,
     pub result_code: Option<i32>,
     pub result_desc: Option<String>,
-    
+
     // internal, don't expose raw Safaricom payloads
-    #[serde(skip_serializing)] 
+    #[serde(skip_serializing)]
     pub raw_callback: Option<serde_json::Value>,
-    
+
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -70,8 +70,26 @@ impl DeliveryStatus {
         use DeliveryStatus::*;
         matches!(
             (self, next),
-            (Assigned, PickedUp) | (PickedUp, Delivered) | (PickedUp, Failed)
+            (Unassigned, Assigned)
+                | (Assigned, Assigned)   // reassignment
+                | (Assigned, PickedUp)
+                | (PickedUp, Delivered)
+                | (PickedUp, Failed)
+                | (Failed, Assigned) // admin reassigns after a failed attempt
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::DeliveryStatus::*;
+
+    #[test]
+    fn delivery_transitions() {
+        assert!(Assigned.can_transition_to(PickedUp));
+        assert!(Failed.can_transition_to(Assigned));
+        assert!(!Delivered.can_transition_to(Assigned));
+        assert!(!Unassigned.can_transition_to(PickedUp)); // can't pick up an unassigned parcel
     }
 }
 
