@@ -21,7 +21,7 @@ pub enum Owner {
 }
 
 /// (cart id, guest token). The token is only returned for guest carts.
-type CartRef = (Uuid, Option<Uuid>);
+pub(crate) type CartRef = (Uuid, Option<Uuid>);
 
 // ---------- public operations ----------
 
@@ -218,7 +218,7 @@ fn validate_qty(q: i32) -> AppResult<()> {
     Ok(())
 }
 
-async fn find_cart(conn: &mut PgConnection, owner: Owner) -> AppResult<Option<CartRef>> {
+pub(crate) async fn find_cart(conn: &mut PgConnection, owner: Owner) -> AppResult<Option<CartRef>> {
     let row: Option<(Uuid, Uuid)> = match owner {
         Owner::User(uid) => {
             sqlx::query_as("SELECT id, token FROM carts WHERE user_id = $1")
@@ -367,4 +367,13 @@ mod tests {
         assert_eq!((m.len(), dropped), (50, 1));
         assert!(!m.contains_key(&extra));
     }
+}
+
+/// Empties a cart after a successful checkout (the cart row itself stays).
+pub(crate) async fn clear_items(conn: &mut PgConnection, cart_id: Uuid) -> AppResult<()> {
+    sqlx::query("DELETE FROM cart_items WHERE cart_id = $1")
+        .bind(cart_id)
+        .execute(&mut *conn)
+        .await?;
+    touch(conn, cart_id).await
 }

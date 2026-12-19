@@ -31,8 +31,10 @@ async fn main() -> anyhow::Result<()> {
         config: std::sync::Arc::new(cfg),
         google: std::sync::Arc::new(auth::google::GoogleKeys::new()),
     };
-    
+
     backend::jobs::spawn_cart_cleanup(state.db.clone());
+    backend::jobs::spawn_order_expiry(state.db.clone());
+    
     let app = routes::app(state);
 
     let listener = tokio::net::TcpListener::bind(("0.0.0.0", port)).await?;

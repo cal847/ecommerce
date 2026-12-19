@@ -36,7 +36,7 @@ fn cart_token(headers: &HeaderMap) -> AppResult<Option<Uuid>> {
 }
 
 /// Extractor: logged in -> the user's cart; otherwise the cart named by X-Cart-Token.
-pub struct CartOwner(Owner);
+pub struct CartOwner(pub Owner);
 
 impl FromRequestParts<AppState> for CartOwner {
     type Rejection = AppError;

@@ -83,6 +83,15 @@ pub struct CheckoutRequest {
     pub delivery_notes: Option<String>,
 }
 
+/// What customers and admins see: the order, its lines, and when the payment window closes.
+#[derive(Serialize, Debug)]
+pub struct OrderView {
+    #[serde(flatten)]
+    pub order: Order,
+    pub items: Vec<OrderItem>,
+    pub payment_expires_at: Option<DateTime<Utc>>,
+}
+
 #[cfg(test)]
 mod tests {
     use super::OrderStatus::*;
