@@ -4,7 +4,9 @@ pub fn text(field: &str, v: &str, min: usize, max: usize) -> AppResult<String> {
     let v = v.trim();
     let n = v.chars().count();
     if n < min || n > max {
-        return Err(AppError::Validation(format!("{field} must be {min}-{max} characters")));
+        return Err(AppError::Validation(format!(
+            "{field} must be {min}-{max} characters"
+        )));
     }
     Ok(v.to_string())
 }

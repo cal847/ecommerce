@@ -1,8 +1,8 @@
 use axum::{
-    extract::{FromRequestParts, Path, State},
-    http::{request::Parts, HeaderMap},
-    routing::{get, patch, post},
     Json, Router,
+    extract::{FromRequestParts, Path, State},
+    http::{HeaderMap, request::Parts},
+    routing::{get, patch, post},
 };
 use uuid::Uuid;
 
@@ -18,7 +18,10 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .route("/", get(get_cart))
         .route("/items", post(add_item))
-        .route("/items/{variant_id}", patch(set_quantity).delete(remove_item))
+        .route(
+            "/items/{variant_id}",
+            patch(set_quantity).delete(remove_item),
+        )
         .route("/merge", post(merge))
 }
 
@@ -41,7 +44,10 @@ pub struct CartOwner(pub Owner);
 impl FromRequestParts<AppState> for CartOwner {
     type Rejection = AppError;
 
-    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, Self::Rejection> {
+    async fn from_request_parts(
+        parts: &mut Parts,
+        state: &AppState,
+    ) -> Result<Self, Self::Rejection> {
         let MaybeAuth(user) = MaybeAuth::from_request_parts(parts, state).await?;
         Ok(CartOwner(match user {
             Some(u) => Owner::User(u.id),
@@ -50,7 +56,10 @@ impl FromRequestParts<AppState> for CartOwner {
     }
 }
 
-async fn get_cart(State(s): State<AppState>, CartOwner(owner): CartOwner) -> AppResult<Json<CartView>> {
+async fn get_cart(
+    State(s): State<AppState>,
+    CartOwner(owner): CartOwner,
+) -> AppResult<Json<CartView>> {
     Ok(Json(cart::get(&s.db, owner).await?))
 }
 
@@ -68,7 +77,9 @@ async fn set_quantity(
     Path(variant_id): Path<Uuid>,
     Json(req): Json<SetQuantity>,
 ) -> AppResult<Json<CartView>> {
-    Ok(Json(cart::set_quantity(&s.db, owner, variant_id, req.quantity).await?))
+    Ok(Json(
+        cart::set_quantity(&s.db, owner, variant_id, req.quantity).await?,
+    ))
 }
 
 async fn remove_item(
@@ -79,6 +90,12 @@ async fn remove_item(
     Ok(Json(cart::remove_item(&s.db, owner, variant_id).await?))
 }
 
-async fn merge(State(s): State<AppState>, auth: AuthUser, headers: HeaderMap) -> AppResult<Json<CartView>> {
-    Ok(Json(cart::merge(&s.db, auth.id, cart_token(&headers)?).await?))
+async fn merge(
+    State(s): State<AppState>,
+    auth: AuthUser,
+    headers: HeaderMap,
+) -> AppResult<Json<CartView>> {
+    Ok(Json(
+        cart::merge(&s.db, auth.id, cart_token(&headers)?).await?,
+    ))
 }

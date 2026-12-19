@@ -16,14 +16,16 @@ use tower_http::{
     trace::TraceLayer,
 };
 
-mod admin_catalogue;
 mod auth;
 mod health;
-// mod admin_deliveries;
 mod admin_users;
+mod admin_deliveries;
+mod admin_catalogue;
+mod cart;
 mod catalogue;
 mod rider;
-mod cart;
+mod settings;
+mod order;
 
 // async fn admin_ping(_admin: AdminUser) -> &'static str {
 //     "hello admin"
@@ -31,7 +33,10 @@ mod cart;
 
 /// Everything except /auth. Shared by tests and production.
 fn core(state: &AppState) -> Router {
-    let admin = admin_users::router().merge(admin_catalogue::router());
+    let admin = admin_users::router()
+        .merge(admin_catalogue::router())
+        .merge(admin_deliveries::router())
+        .merge(settings::admin_router());
     Router::new()
         .route("/health", get(health::health))
         .route("/products", get(catalogue::list_products))
@@ -39,6 +44,7 @@ fn core(state: &AppState) -> Router {
         .route("/categories", get(catalogue::list_categories))
         .nest("/rider", rider::router())
         .nest("/admin", admin)
+        .route("/settings", get(settings::get_public))
         .with_state(state.clone())
 }
 
@@ -46,7 +52,11 @@ fn core(state: &AppState) -> Router {
 pub fn router(state: AppState) -> Router {
     let auth = auth::router().with_state(state.clone());
     let cart = cart::router().with_state(state.clone());
-    core(&state).nest("/auth", auth).nest("/cart", cart)
+    let orders = order::router().with_state(state.clone());
+    core(&state)
+        .nest("/auth", auth)
+        .nest("/cart", cart)
+        .merge(orders)
 }
 
 /// Production app: routes plus rate limits, CORS, tracing, timeouts, headers.
@@ -100,7 +110,35 @@ pub fn app(state: AppState) -> Router {
             HeaderValue::from_static("no-store"),
         ));
 
-    with_middleware(core(&state).nest("/auth", auth).nest("/cart", cart), &config)
+    let orders_conf = Arc::new(
+        GovernorConfigBuilder::default()
+            .per_second(3)
+            .burst_size(10)
+            .finish()
+            .expect("valid governor config"),
+    );
+    let limiter = orders_conf.limiter().clone();
+    tokio::spawn(async move {
+        loop {
+            tokio::time::sleep(Duration::from_secs(60)).await;
+            limiter.retain_recent();
+        }
+    });
+    let orders = order::router()
+        .with_state(state.clone())
+        .layer(GovernorLayer::new(orders_conf))
+        .layer(SetResponseHeaderLayer::overriding(
+            header::CACHE_CONTROL,
+            HeaderValue::from_static("no-store"),
+        ));
+
+    with_middleware(
+        core(&state)
+            .nest("/auth", auth)
+            .nest("/cart", cart)
+            .merge(orders),
+        &config,
+    )
 }
 
 /// Everything that is not business logic: rate limits, CORS, tracing, timeouts, headers.

@@ -1,6 +1,6 @@
-use std::time::Duration;
-use sqlx::PgPool;
 use crate::services::{cart, orders};
+use sqlx::PgPool;
+use std::time::Duration;
 
 /// Deletes guest carts untouched for 30 days. User carts are kept.
 pub fn spawn_cart_cleanup(db: PgPool) {

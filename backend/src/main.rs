@@ -1,4 +1,4 @@
-use backend::{audit, auth, config, error, models, normalize_phone_no, pagination, routes, state};
+use backend::{auth, config, state, routes};
 
 use sqlx::postgres::PgPoolOptions;
 // use tower_http::{compression::CompressionLayer, trace::TraceLayer};
@@ -34,7 +34,7 @@ async fn main() -> anyhow::Result<()> {
 
     backend::jobs::spawn_cart_cleanup(state.db.clone());
     backend::jobs::spawn_order_expiry(state.db.clone());
-    
+
     let app = routes::app(state);
 
     let listener = tokio::net::TcpListener::bind(("0.0.0.0", port)).await?;

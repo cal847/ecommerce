@@ -267,7 +267,7 @@ async fn find_or_create_cart(conn: &mut PgConnection, owner: Owner) -> AppResult
     }
 }
 
-async fn lock_cart(conn: &mut PgConnection, cart_id: Uuid) -> AppResult<()> {
+pub async fn lock_cart(conn: &mut PgConnection, cart_id: Uuid) -> AppResult<()> {
     sqlx::query("SELECT id FROM carts WHERE id = $1 FOR UPDATE")
         .bind(cart_id)
         .fetch_one(conn)
@@ -348,6 +348,15 @@ fn merge_lines(user: Vec<(Uuid, i32)>, guest: Vec<(Uuid, i32)>) -> (HashMap<Uuid
     (merged, dropped)
 }
 
+/// Empties a cart after a successful checkout (the cart row itself stays).
+pub(crate) async fn clear_items(conn: &mut PgConnection, cart_id: Uuid) -> AppResult<()> {
+    sqlx::query("DELETE FROM cart_items WHERE cart_id = $1")
+        .bind(cart_id)
+        .execute(&mut *conn)
+        .await?;
+    touch(conn, cart_id).await
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -369,11 +378,3 @@ mod tests {
     }
 }
 
-/// Empties a cart after a successful checkout (the cart row itself stays).
-pub(crate) async fn clear_items(conn: &mut PgConnection, cart_id: Uuid) -> AppResult<()> {
-    sqlx::query("DELETE FROM cart_items WHERE cart_id = $1")
-        .bind(cart_id)
-        .execute(&mut *conn)
-        .await?;
-    touch(conn, cart_id).await
-}

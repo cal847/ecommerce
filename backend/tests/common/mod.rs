@@ -52,20 +52,20 @@ pub async fn user_token(pool: &PgPool, role: UserRole) -> String {
     jwt::issue_access(SECRET, id, role, 900).unwrap()
 }
 
-pub async fn send_with(
+pub async fn send_full(
     app: &Router,
     method: &str,
     uri: &str,
     token: Option<&str>,
-    cart_token: Option<&str>,
+    extra: &[(&str, &str)],
     body: Option<Value>,
 ) -> (StatusCode, Value) {
     let mut req = Request::builder().method(method).uri(uri);
     if let Some(t) = token {
         req = req.header("authorization", format!("Bearer {t}"));
     }
-    if let Some(c) = cart_token {
-        req = req.header("x-cart-token", c);
+    for (k, v) in extra {
+        req = req.header(*k, *v);
     }
     let body = match body {
         Some(b) => {
@@ -87,6 +87,14 @@ pub async fn send_with(
         Value::Null
     });
     (status, parsed)
+}
+
+pub async fn send_with(
+    app: &Router, method: &str, uri: &str, token: Option<&str>,
+    cart_token: Option<&str>, body: Option<Value>,
+) -> (StatusCode, Value) {
+    let extra: Vec<(&str, &str)> = cart_token.map(|c| ("x-cart-token", c)).into_iter().collect();
+    send_full(app, method, uri, token, &extra, body).await
 }
 
 pub async fn make_product(
