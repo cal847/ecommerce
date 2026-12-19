@@ -2,8 +2,8 @@
 use axum::{
     Router,
     body::Body,
-    http::{Request, StatusCode},
     extract::ConnectInfo,
+    http::{Request, StatusCode},
 };
 use backend::{
     auth::{google::GoogleKeys, jwt},
@@ -14,7 +14,7 @@ use backend::{
 use http_body_util::BodyExt;
 use serde_json::{Value, json};
 use sqlx::PgPool;
-use std::{sync::Arc, net::SocketAddr};
+use std::{net::SocketAddr, sync::Arc};
 use tower::ServiceExt;
 use uuid::Uuid;
 
@@ -29,7 +29,11 @@ pub fn state(pool: PgPool) -> AppState {
         access_ttl_secs: 900,
         cors_origins: vec![],
     };
-    AppState { db: pool, config: Arc::new(config), google: Arc::new(GoogleKeys::new()) }
+    AppState {
+        db: pool,
+        config: Arc::new(config),
+        google: Arc::new(GoogleKeys::new()),
+    }
 }
 
 pub fn app(pool: PgPool) -> Router {
@@ -48,16 +52,20 @@ pub async fn user_token(pool: &PgPool, role: UserRole) -> String {
     jwt::issue_access(SECRET, id, role, 900).unwrap()
 }
 
-pub async fn send(
+pub async fn send_with(
     app: &Router,
     method: &str,
     uri: &str,
     token: Option<&str>,
+    cart_token: Option<&str>,
     body: Option<Value>,
 ) -> (StatusCode, Value) {
     let mut req = Request::builder().method(method).uri(uri);
     if let Some(t) = token {
         req = req.header("authorization", format!("Bearer {t}"));
+    }
+    if let Some(c) = cart_token {
+        req = req.header("x-cart-token", c);
     }
     let body = match body {
         Some(b) => {
@@ -75,7 +83,7 @@ pub async fn send(
     let status = res.status();
     let bytes = res.into_body().collect().await.unwrap().to_bytes();
     let parsed = serde_json::from_slice(&bytes).unwrap_or_else(|_| {
-    eprintln!("non-JSON body: {}", String::from_utf8_lossy(&bytes));
+        eprintln!("non-JSON body: {}", String::from_utf8_lossy(&bytes));
         Value::Null
     });
     (status, parsed)
@@ -99,4 +107,14 @@ pub async fn make_product(
 
 pub fn uuid_at(v: &Value) -> Uuid {
     v.as_str().unwrap().parse().unwrap()
+}
+
+pub async fn send(
+    app: &Router,
+    method: &str,
+    uri: &str,
+    token: Option<&str>,
+    body: Option<Value>,
+) -> (StatusCode, Value) {
+    send_with(app, method, uri, token, None, body).await
 }
