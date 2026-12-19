@@ -47,11 +47,11 @@ async fn register(
         .email
         .map(|e| e.trim().to_lowercase())
         .filter(|e| !e.is_empty());
-    if let Some(e) = &email {
-        if !e.contains('@') {
+    if let Some(e) = &email
+        && !e.contains('@') {
             return Err(AppError::Validation("invalid email".into()));
         }
-    }
+    
     if req.password.len() < 8 {
         return Err(AppError::Validation(
             "password must be at least 8 characters".into(),
@@ -162,7 +162,7 @@ async fn me(State(state): State<AppState>, auth: AuthUser) -> AppResult<Json<Use
         .bind(auth.id)
         .fetch_optional(&state.db)
         .await?
-        .ok_or_else(|| AppError::NotFound("User not found".into()))?;
+        .ok_or_else(|| AppError::NotFound("User not found"))?;
     Ok(Json(user))
 }
 

@@ -206,11 +206,10 @@ async fn create_product(
 
     let mut tx = state.db.begin().await?;
 
-    if let Some(cid) = req.category_id {
-        if !category_exists(&mut *tx, cid).await? {
+    if let Some(cid) = req.category_id 
+        && !category_exists(&mut *tx, cid).await? {
             return Err(AppError::Validation("category does not exist".into()));
         }
-    }
 
     let slug = unique_slug(&mut tx, "products", &slugify(&name)).await?;
     let product = sqlx::query_as::<_, Product>(
@@ -293,11 +292,11 @@ async fn update_product(
     validate_description(&req.description)?;
 
     let mut tx = state.db.begin().await?;
-    if let Some(cid) = req.category_id {
-        if !category_exists(&mut *tx, cid).await? {
+    if let Some(cid) = req.category_id
+        && !category_exists(&mut *tx, cid).await? {
             return Err(AppError::Validation("category does not exist".into()));
         }
-    }
+    
     let old = sqlx::query_as::<_, Product>("SELECT * FROM products WHERE id = $1 FOR UPDATE")
         .bind(id)
         .fetch_optional(&mut *tx)
@@ -642,13 +641,13 @@ async fn create_category(
 ) -> AppResult<(StatusCode, Json<Category>)> {
     let name = clean("name", &req.name, 100)?;
     let mut tx = state.db.begin().await?;
-    if let Some(pid) = req.parent_id {
-        if !category_exists(&mut *tx, pid).await? {
+    if let Some(pid) = req.parent_id 
+        && !category_exists(&mut *tx, pid).await? {
             return Err(AppError::Validation(
                 "parent category does not exist".into(),
             ));
         }
-    }
+
     let slug = unique_slug(&mut tx, "categories", &slugify(&name)).await?;
     let cat = sqlx::query_as::<_, Category>(
         "INSERT INTO categories (parent_id, name, slug) VALUES ($1, $2, $3) RETURNING *",
@@ -685,12 +684,12 @@ async fn update_category(
         .transpose()?;
     let mut tx = state.db.begin().await?;
 
-    if let Some(pid) = req.parent_id {
-        if !category_exists(&mut *tx, pid).await? {
+    if let Some(pid) = req.parent_id 
+        && !category_exists(&mut *tx, pid).await? {
             return Err(AppError::Validation(
                 "parent category does not exist".into(),
             ));
-        }
+        
         // Walk up from the proposed parent: if we meet this category, the move creates a loop.
         let cycle: bool = sqlx::query_scalar(
             "WITH RECURSIVE up AS (

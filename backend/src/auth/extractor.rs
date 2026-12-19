@@ -1,6 +1,9 @@
-use axum::{extract::FromRequestParts, http::{header::AUTHORIZATION, request::Parts}};
-use uuid::Uuid;
 use crate::{auth::jwt, error::AppError, models::users::UserRole, state::AppState};
+use axum::{
+    extract::FromRequestParts,
+    http::{header::AUTHORIZATION, request::Parts},
+};
+use uuid::Uuid;
 
 #[derive(Debug, Clone)]
 pub struct AuthUser {
@@ -11,7 +14,10 @@ pub struct AuthUser {
 impl FromRequestParts<AppState> for AuthUser {
     type Rejection = AppError;
 
-    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, Self::Rejection> {
+    async fn from_request_parts(
+        parts: &mut Parts,
+        state: &AppState,
+    ) -> Result<Self, Self::Rejection> {
         let token = parts
             .headers
             .get(AUTHORIZATION)
@@ -19,7 +25,10 @@ impl FromRequestParts<AppState> for AuthUser {
             .and_then(|v| v.strip_prefix("Bearer "))
             .ok_or(AppError::Unauthorized)?;
         let claims = jwt::decode_access(&state.config.jwt_secret, token)?;
-        Ok(AuthUser { id: claims.sub, role: claims.role })
+        Ok(AuthUser {
+            id: claims.sub,
+            role: claims.role,
+        })
     }
 }
 
@@ -30,11 +39,16 @@ pub struct MaybeAuth(pub Option<AuthUser>);
 impl FromRequestParts<AppState> for MaybeAuth {
     type Rejection = AppError;
 
-    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, Self::Rejection> {
+    async fn from_request_parts(
+        parts: &mut Parts,
+        state: &AppState,
+    ) -> Result<Self, Self::Rejection> {
         if parts.headers.get(AUTHORIZATION).is_none() {
             return Ok(MaybeAuth(None));
         }
-        Ok(MaybeAuth(Some(AuthUser::from_request_parts(parts, state).await?)))
+        Ok(MaybeAuth(Some(
+            AuthUser::from_request_parts(parts, state).await?,
+        )))
     }
 }
 
@@ -64,14 +78,24 @@ pub struct RiderUser(pub AuthUser);
 
 impl FromRequestParts<AppState> for AdminUser {
     type Rejection = AppError;
-    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, Self::Rejection> {
-        require_role(parts, state, UserRole::Admin).await.map(AdminUser)
+    async fn from_request_parts(
+        parts: &mut Parts,
+        state: &AppState,
+    ) -> Result<Self, Self::Rejection> {
+        require_role(parts, state, UserRole::Admin)
+            .await
+            .map(AdminUser)
     }
 }
 
 impl FromRequestParts<AppState> for RiderUser {
     type Rejection = AppError;
-    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, Self::Rejection> {
-        require_role(parts, state, UserRole::Rider).await.map(RiderUser)
+    async fn from_request_parts(
+        parts: &mut Parts,
+        state: &AppState,
+    ) -> Result<Self, Self::Rejection> {
+        require_role(parts, state, UserRole::Rider)
+            .await
+            .map(RiderUser)
     }
 }

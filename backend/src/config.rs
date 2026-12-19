@@ -1,4 +1,4 @@
-use anyhow::Context; 
+use anyhow::Context;
 
 #[derive(Clone)]
 pub struct Config {
@@ -13,10 +13,16 @@ pub struct Config {
 impl Config {
     pub fn from_env() -> anyhow::Result<Self> {
         let jwt_secret = std::env::var("JWT_SECRET")?;
-        anyhow::ensure!(jwt_secret.len() >= 32, "JWT_SECRET must be at least 32 chars");
+        anyhow::ensure!(
+            jwt_secret.len() >= 32,
+            "JWT_SECRET must be at least 32 chars"
+        );
         Ok(Self {
             database_url: std::env::var("DATABASE_URL")?,
-            port: std::env::var("PORT").unwrap_or_else(|_| "8080".into()).parse().context("PORT must be a valid number")?,
+            port: std::env::var("PORT")
+                .unwrap_or_else(|_| "8080".into())
+                .parse()
+                .context("PORT must be a valid number")?,
             jwt_secret,
             cors_origins: std::env::var("CORS_ORIGINS")
                 .unwrap_or_else(|_| "http://localhost:3000".to_string())

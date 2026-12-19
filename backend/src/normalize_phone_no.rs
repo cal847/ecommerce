@@ -16,7 +16,11 @@ pub fn mask(p: &str) -> String {
     if c.len() < 8 {
         return "***".into();
     }
-    format!("{}***{}", c[..5].iter().collect::<String>(), c[c.len() - 2..].iter().collect::<String>())
+    format!(
+        "{}***{}",
+        c[..5].iter().collect::<String>(),
+        c[c.len() - 2..].iter().collect::<String>()
+    )
 }
 
 #[cfg(test)]

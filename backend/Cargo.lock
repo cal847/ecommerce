@@ -178,6 +178,7 @@ dependencies = [
  "chrono",
  "dotenvy",
  "hex",
+ "http-body-util",
  "jsonwebtoken",
  "reqwest",
  "serde",

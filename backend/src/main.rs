@@ -1,12 +1,14 @@
-mod config;
-mod error;
-mod routes;
-mod state;
-mod normalize_phone_no;
-mod auth;
-mod audit;
-mod pagination;
-mod models;
+ use backend::{
+    audit,
+    auth,
+    config,
+    error,
+    models,
+    normalize_phone_no,
+    pagination,
+    routes,
+    state
+};
 
 use sqlx::postgres::PgPoolOptions;
 use tower_http::{compression::CompressionLayer, trace::TraceLayer};
@@ -46,6 +48,10 @@ async fn main() -> anyhow::Result<()> {
 
     let listener = tokio::net::TcpListener::bind(("0.0.0.0", port)).await?;
     tracing::info!("listening on {}", listener.local_addr()?);
-    axum::serve(listener, app.into_make_service_with_connect_info::<std::net::SocketAddr>()).await?;
+    axum::serve(
+        listener,
+        app.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+    )
+    .await?;
     Ok(())
 }

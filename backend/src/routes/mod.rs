@@ -1,4 +1,4 @@
-use crate::{auth::extractor::AdminUser, state::AppState};
+use crate::{state::AppState};
 use axum::{
     Router,
     http::{HeaderName, HeaderValue, Method, Request, StatusCode, header},
@@ -24,9 +24,9 @@ mod admin_users;
 mod catalogue;
 mod rider;
 
-async fn admin_ping(_admin: AdminUser) -> &'static str {
-    "hello admin"
-}
+// async fn admin_ping(_admin: AdminUser) -> &'static str {
+//     "hello admin"
+// }
 
 pub fn router(state: AppState) -> Router {
     let admin = admin_users::router().merge(admin_catalogue::router());
@@ -89,7 +89,7 @@ pub fn router(state: AppState) -> Router {
         .route("/products/{slug}", get(catalogue::get_product))
         .route("/categories", get(catalogue::list_categories))
         .nest("/rider", rider::router())
-        // .route("/admin/ping", get(admin_ping))
+        .nest("/admin", admin)
         .nest(
             "/auth",
             auth::router().layer(GovernorLayer::new(auth_conf)).layer(
