@@ -92,6 +92,18 @@ pub struct OrderView {
     pub payment_expires_at: Option<DateTime<Utc>>,
 }
 
+#[derive(sqlx::FromRow)]
+pub(crate) struct CheckoutLine {
+    pub variant_id: Uuid,
+    pub quantity: i32,
+    pub price_cents: i64,
+    pub sku: String,
+    pub variant_name: String,
+    pub product_name: String,
+    pub sellable: bool,
+    pub on_hand: i32,
+}
+
 #[cfg(test)]
 mod tests {
     use super::OrderStatus::*;

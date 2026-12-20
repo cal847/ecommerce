@@ -16,16 +16,16 @@ use tower_http::{
     trace::TraceLayer,
 };
 
-mod auth;
-mod health;
-mod admin_users;
-mod admin_deliveries;
 mod admin_catalogue;
+mod admin_deliveries;
+mod admin_users;
+mod auth;
 mod cart;
 mod catalogue;
+mod health;
+mod order;
 mod rider;
 mod settings;
-mod order;
 
 // async fn admin_ping(_admin: AdminUser) -> &'static str {
 //     "hello admin"

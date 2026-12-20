@@ -8,6 +8,7 @@ use uuid::Uuid;
 use crate::{
     error::{AppError, AppResult},
     models::cart::{AddToCart, CartLine, CartView},
+    repositories,
 };
 
 pub const MAX_QTY: i32 = 20;
@@ -40,13 +41,7 @@ pub async fn add_item(db: &PgPool, owner: Owner, req: AddToCart) -> AppResult<Ca
     validate_qty(req.quantity)?;
     let mut tx = db.begin().await?;
 
-    let sellable: bool = sqlx::query_scalar(
-        "SELECT EXISTS(SELECT 1 FROM product_variants v JOIN products p ON p.id = v.product_id
-                       WHERE v.id = $1 AND v.is_active AND p.is_active)",
-    )
-    .bind(req.variant_id)
-    .fetch_one(&mut *tx)
-    .await?;
+    let sellable = repositories::cart::is_sellable(&mut tx, req.variant_id).await?;
     if !sellable {
         return Err(AppError::Validation("that item is not available".into()));
     }
@@ -54,13 +49,7 @@ pub async fn add_item(db: &PgPool, owner: Owner, req: AddToCart) -> AppResult<Ca
     let (cart_id, token) = find_or_create_cart(&mut tx, owner).await?;
     lock_cart(&mut tx, cart_id).await?; // serialise writers so the caps can't be raced past
 
-    let existing: Option<i32> = sqlx::query_scalar(
-        "SELECT quantity FROM cart_items WHERE cart_id = $1 AND variant_id = $2",
-    )
-    .bind(cart_id)
-    .bind(req.variant_id)
-    .fetch_optional(&mut *tx)
-    .await?;
+    let existing = repositories::cart::quantity(&mut tx, cart_id, req.variant_id).await?;
     let have = existing.unwrap_or(0);
     if have + req.quantity > MAX_QTY {
         return Err(AppError::Validation(format!(
@@ -68,10 +57,7 @@ pub async fn add_item(db: &PgPool, owner: Owner, req: AddToCart) -> AppResult<Ca
         )));
     }
     if existing.is_none() {
-        let lines: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM cart_items WHERE cart_id = $1")
-            .bind(cart_id)
-            .fetch_one(&mut *tx)
-            .await?;
+        let lines = repositories::cart::line_count(&mut tx, cart_id).await?;
         if lines >= MAX_LINES {
             return Err(AppError::Validation(format!(
                 "your cart is full ({MAX_LINES} different items)"
@@ -79,15 +65,7 @@ pub async fn add_item(db: &PgPool, owner: Owner, req: AddToCart) -> AppResult<Ca
         }
     }
 
-    sqlx::query(
-        "INSERT INTO cart_items (cart_id, variant_id, quantity) VALUES ($1, $2, $3)
-         ON CONFLICT (cart_id, variant_id) DO UPDATE SET quantity = EXCLUDED.quantity",
-    )
-    .bind(cart_id)
-    .bind(req.variant_id)
-    .bind(have + req.quantity)
-    .execute(&mut *tx)
-    .await?;
+    repositories::cart::upsert_item(&mut tx, cart_id, req.variant_id, have + req.quantity).await?;
     touch(&mut tx, cart_id).await?;
     tx.commit().await?; // an early return above rolls back, so a rejected add leaves no empty guest cart
 
@@ -106,16 +84,7 @@ pub async fn set_quantity(
         let found = find_cart(&mut conn, owner)
             .await?
             .ok_or(AppError::NotFound("cart item"))?;
-        let changed = sqlx::query(
-            "UPDATE cart_items SET quantity = $3 WHERE cart_id = $1 AND variant_id = $2",
-        )
-        .bind(found.0)
-        .bind(variant_id)
-        .bind(quantity)
-        .execute(&mut *conn)
-        .await?
-        .rows_affected();
-        if changed == 0 {
+        if !repositories::cart::set_quantity(&mut conn, found.0, variant_id, quantity).await? {
             return Err(AppError::NotFound("cart item"));
         }
         touch(&mut conn, found.0).await?;
@@ -130,11 +99,7 @@ pub async fn remove_item(db: &PgPool, owner: Owner, variant_id: Uuid) -> AppResu
         let mut conn = db.acquire().await?;
         let found = find_cart(&mut conn, owner).await?;
         if let Some((cart_id, _)) = found {
-            sqlx::query("DELETE FROM cart_items WHERE cart_id = $1 AND variant_id = $2")
-                .bind(cart_id)
-                .bind(variant_id)
-                .execute(&mut *conn)
-                .await?;
+            repositories::cart::remove_item(&mut conn, cart_id, variant_id).await?;
             touch(&mut conn, cart_id).await?;
         }
         found
@@ -155,12 +120,7 @@ pub async fn merge(db: &PgPool, user_id: Uuid, guest_token: Option<Uuid>) -> App
 
     let mut outcome = None;
     if let Some(token) = guest_token {
-        let guest_id: Option<Uuid> = sqlx::query_scalar(
-            "SELECT id FROM carts WHERE token = $1 AND user_id IS NULL FOR UPDATE",
-        )
-        .bind(token)
-        .fetch_optional(&mut *tx)
-        .await?;
+        let guest_id = repositories::cart::guest_cart_for_update(&mut tx, token).await?;
 
         // No guest cart means it was already merged (or never existed): nothing to do.
         if let Some(guest_id) = guest_id {
@@ -171,20 +131,8 @@ pub async fn merge(db: &PgPool, user_id: Uuid, guest_token: Option<Uuid>) -> App
             let lines = merged.len();
             let (variants, quantities): (Vec<Uuid>, Vec<i32>) = merged.into_iter().unzip();
 
-            sqlx::query(
-                "INSERT INTO cart_items (cart_id, variant_id, quantity)
-                 SELECT $1::uuid, v, q FROM UNNEST($2::uuid[], $3::int[]) AS t(v, q)
-                 ON CONFLICT (cart_id, variant_id) DO UPDATE SET quantity = EXCLUDED.quantity",
-            )
-            .bind(cart_id)
-            .bind(&variants)
-            .bind(&quantities)
-            .execute(&mut *tx)
-            .await?;
-            sqlx::query("DELETE FROM carts WHERE id = $1") // items cascade
-                .bind(guest_id)
-                .execute(&mut *tx)
-                .await?;
+            repositories::cart::merge_items(&mut tx, cart_id, &variants, &quantities).await?;
+            repositories::cart::delete_cart(&mut tx, guest_id).await?;
             touch(&mut tx, cart_id).await?;
             outcome = Some((lines, dropped));
         }
@@ -199,12 +147,7 @@ pub async fn merge(db: &PgPool, user_id: Uuid, guest_token: Option<Uuid>) -> App
 
 /// Used by the cleanup job. Returns how many carts were deleted.
 pub async fn delete_stale_guest_carts(db: &PgPool) -> AppResult<u64> {
-    let res = sqlx::query(
-        "DELETE FROM carts WHERE user_id IS NULL AND updated_at < now() - interval '30 days'",
-    )
-    .execute(db)
-    .await?;
-    Ok(res.rows_affected())
+    repositories::cart::delete_stale_guest_carts(db).await
 }
 
 // ---------- private helpers ----------
@@ -219,20 +162,9 @@ fn validate_qty(q: i32) -> AppResult<()> {
 }
 
 pub(crate) async fn find_cart(conn: &mut PgConnection, owner: Owner) -> AppResult<Option<CartRef>> {
-    let row: Option<(Uuid, Uuid)> = match owner {
-        Owner::User(uid) => {
-            sqlx::query_as("SELECT id, token FROM carts WHERE user_id = $1")
-                .bind(uid)
-                .fetch_optional(conn)
-                .await?
-        }
-        Owner::Guest(Some(token)) => {
-            // `user_id IS NULL` is the security-critical part: a user's cart token must never work here.
-            sqlx::query_as("SELECT id, token FROM carts WHERE token = $1 AND user_id IS NULL")
-                .bind(token)
-                .fetch_optional(conn)
-                .await?
-        }
+    let row = match owner {
+        Owner::User(uid) => repositories::cart::find_user_cart(conn, uid).await?,
+        Owner::Guest(Some(token)) => repositories::cart::find_guest_cart(conn, token).await?,
         Owner::Guest(None) => None,
     };
     let is_guest = matches!(owner, Owner::Guest(_));
@@ -246,73 +178,30 @@ async fn find_or_create_cart(conn: &mut PgConnection, owner: Owner) -> AppResult
     match owner {
         Owner::User(uid) => {
             // ON CONFLICT covers two simultaneous first-adds by the same user.
-            let (id,): (Uuid,) = sqlx::query_as(
-                "INSERT INTO carts (user_id) VALUES ($1)
-                 ON CONFLICT (user_id) WHERE user_id IS NOT NULL
-                 DO UPDATE SET updated_at = now()
-                 RETURNING id",
-            )
-            .bind(uid)
-            .fetch_one(conn)
-            .await?;
+            let id = repositories::cart::create_user_cart(conn, uid).await?;
             Ok((id, None))
         }
         Owner::Guest(_) => {
-            let (id, token): (Uuid, Uuid) =
-                sqlx::query_as("INSERT INTO carts DEFAULT VALUES RETURNING id, token")
-                    .fetch_one(conn)
-                    .await?;
+            let (id, token) = repositories::cart::create_guest_cart(conn).await?;
             Ok((id, Some(token)))
         }
     }
 }
 
 pub async fn lock_cart(conn: &mut PgConnection, cart_id: Uuid) -> AppResult<()> {
-    sqlx::query("SELECT id FROM carts WHERE id = $1 FOR UPDATE")
-        .bind(cart_id)
-        .fetch_one(conn)
-        .await?;
-    Ok(())
+    repositories::cart::lock_cart(conn, cart_id).await
 }
 
 async fn touch(conn: &mut PgConnection, cart_id: Uuid) -> AppResult<()> {
-    sqlx::query("UPDATE carts SET updated_at = now() WHERE id = $1")
-        .bind(cart_id)
-        .execute(conn)
-        .await?;
-    Ok(())
+    repositories::cart::touch_cart(conn, cart_id).await
 }
 
 async fn items_of(conn: &mut PgConnection, cart_id: Uuid) -> AppResult<Vec<(Uuid, i32)>> {
-    Ok(
-        sqlx::query_as("SELECT variant_id, quantity FROM cart_items WHERE cart_id = $1")
-            .bind(cart_id)
-            .fetch_all(conn)
-            .await?,
-    )
+    repositories::cart::items_of(conn, cart_id).await
 }
 
 async fn load_view(db: &PgPool, cart_id: Uuid, cart_token: Option<Uuid>) -> AppResult<CartView> {
-    let items = sqlx::query_as::<_, CartLine>(
-        "SELECT ci.variant_id, p.id AS product_id, p.name AS product_name, p.slug AS product_slug,
-                v.name AS variant_name, v.sku, v.price_cents AS unit_price_cents, ci.quantity,
-                (v.price_cents * ci.quantity)::bigint AS line_total_cents,
-                GREATEST(v.stock_on_hand - COALESCE((
-                    SELECT SUM(r.quantity) FROM stock_reservations r
-                    WHERE r.variant_id = v.id AND r.status = 'active' AND r.expires_at > now()
-                ), 0), 0)::int AS available,
-                (v.is_active AND p.is_active) AS purchasable,
-                (SELECT i.url FROM product_images i WHERE i.product_id = p.id
-                 ORDER BY i.position LIMIT 1) AS image_url
-         FROM cart_items ci
-         JOIN product_variants v ON v.id = ci.variant_id
-         JOIN products p ON p.id = v.product_id
-         WHERE ci.cart_id = $1
-         ORDER BY p.name, v.price_cents",
-    )
-    .bind(cart_id)
-    .fetch_all(db)
-    .await?;
+    let items: Vec<CartLine> = repositories::cart::lines(db, cart_id).await?;
 
     let subtotal_cents: i64 = items
         .iter()
@@ -350,11 +239,7 @@ fn merge_lines(user: Vec<(Uuid, i32)>, guest: Vec<(Uuid, i32)>) -> (HashMap<Uuid
 
 /// Empties a cart after a successful checkout (the cart row itself stays).
 pub(crate) async fn clear_items(conn: &mut PgConnection, cart_id: Uuid) -> AppResult<()> {
-    sqlx::query("DELETE FROM cart_items WHERE cart_id = $1")
-        .bind(cart_id)
-        .execute(&mut *conn)
-        .await?;
-    touch(conn, cart_id).await
+    repositories::cart::clear_items(conn, cart_id).await
 }
 
 #[cfg(test)]
@@ -377,4 +262,3 @@ mod tests {
         assert!(!m.contains_key(&extra));
     }
 }
-

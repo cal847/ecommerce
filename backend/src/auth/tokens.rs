@@ -1,4 +1,4 @@
-use crate::{auth::jwt, error::AppResult, models::users::User, state::AppState};
+use crate::{auth::jwt, error::AppResult, models::users::User, repositories, state::AppState};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
@@ -24,14 +24,7 @@ pub async fn issue_pair(state: &AppState, user: &User) -> AppResult<TokenPair> {
 
     let raw = format!("{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple());
 
-    sqlx::query(
-        "INSERT INTO refresh_tokens (user_id, token_hash, expires_at)
-         VALUES ($1, $2, now() + interval '30 days')",
-    )
-    .bind(user.id)
-    .bind(hash_refresh(&raw))
-    .execute(&state.db)
-    .await?;
+    repositories::auth::insert_refresh_token(&state.db, user.id, &hash_refresh(&raw)).await?;
 
     Ok(TokenPair {
         access_token: access,

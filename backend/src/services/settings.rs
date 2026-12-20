@@ -2,18 +2,20 @@ use crate::{
     audit,
     error::{AppError, AppResult},
     models::settings::{ShopSettings, UpdateSettings},
+    state::AppState,
     validation::{text, validate_shillings},
 };
 use serde_json::json;
-use sqlx::{PgConnection, PgPool};
+use sqlx::PgPool;
 use uuid::Uuid;
 
-const COLS: &str = "shop_name, reservation_ttl_minutes, min_order_cents, delivery_fee_cents, free_delivery_threshold_cents";
+pub async fn get(conn: &mut sqlx::PgConnection) -> AppResult<ShopSettings> {
+    crate::repositories::settings::get(conn).await
+}
 
-pub async fn get(conn: &mut PgConnection) -> AppResult<ShopSettings> {
-    Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!("SELECT {COLS} FROM shop_settings")))
-        .fetch_one(conn)
-        .await?)
+pub async fn get_current(state: &AppState) -> AppResult<ShopSettings> {
+    let mut conn = state.db.acquire().await?;
+    get(&mut conn).await
 }
 
 /// The only place fees are decided. Region-based fees will replace this function later.
@@ -30,13 +32,14 @@ pub async fn update(db: &PgPool, admin: Uuid, req: UpdateSettings) -> AppResult<
         .as_deref()
         .map(|n| text("shop_name", n, 1, 100))
         .transpose()?;
-    if let Some(t) = req.reservation_ttl_minutes 
-        && !(1..=30).contains(&t) {
-            return Err(AppError::Validation(
-                "reservation_ttl_minutes must be between 1 and 30".into(),
-            ));
-        }
-    
+    if let Some(t) = req.reservation_ttl_minutes
+        && !(1..=30).contains(&t)
+    {
+        return Err(AppError::Validation(
+            "reservation_ttl_minutes must be between 1 and 30".into(),
+        ));
+    }
+
     for (field, v) in [
         ("min_order_cents", req.min_order_cents),
         ("delivery_fee_cents", req.delivery_fee_cents),
@@ -52,26 +55,15 @@ pub async fn update(db: &PgPool, admin: Uuid, req: UpdateSettings) -> AppResult<
 
     let mut tx = db.begin().await?;
     let before = get(&mut tx).await?;
-    let after: ShopSettings = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "UPDATE shop_settings SET
-            shop_name = COALESCE($1, shop_name),
-            reservation_ttl_minutes = COALESCE($2, reservation_ttl_minutes),
-            min_order_cents = COALESCE($3, min_order_cents),
-            delivery_fee_cents = COALESCE($4, delivery_fee_cents),
-            free_delivery_threshold_cents = CASE
-                WHEN $5::bigint IS NULL THEN free_delivery_threshold_cents
-                WHEN $5 = 0 THEN NULL
-                ELSE $5 END
-         RETURNING {COLS}"
-    )))
-    .bind(&name)
-    .bind(req.reservation_ttl_minutes)
-    .bind(req.min_order_cents)
-    .bind(req.delivery_fee_cents)
-    .bind(req.free_delivery_threshold_cents)
-    .fetch_one(&mut *tx)
+    let after = crate::repositories::settings::update(
+        &mut tx,
+        &name,
+        req.reservation_ttl_minutes,
+        req.min_order_cents,
+        req.delivery_fee_cents,
+        req.free_delivery_threshold_cents,
+    )
     .await?;
-
     audit::record(
         &mut *tx,
         Some(admin),

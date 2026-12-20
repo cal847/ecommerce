@@ -90,10 +90,17 @@ pub async fn send_full(
 }
 
 pub async fn send_with(
-    app: &Router, method: &str, uri: &str, token: Option<&str>,
-    cart_token: Option<&str>, body: Option<Value>,
+    app: &Router,
+    method: &str,
+    uri: &str,
+    token: Option<&str>,
+    cart_token: Option<&str>,
+    body: Option<Value>,
 ) -> (StatusCode, Value) {
-    let extra: Vec<(&str, &str)> = cart_token.map(|c| ("x-cart-token", c)).into_iter().collect();
+    let extra: Vec<(&str, &str)> = cart_token
+        .map(|c| ("x-cart-token", c))
+        .into_iter()
+        .collect();
     send_full(app, method, uri, token, &extra, body).await
 }
 

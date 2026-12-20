@@ -1,4 +1,4 @@
-use backend::{auth, config, state, routes};
+use backend::{auth, config, routes, state};
 
 use sqlx::postgres::PgPoolOptions;
 // use tower_http::{compression::CompressionLayer, trace::TraceLayer};

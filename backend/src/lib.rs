@@ -6,6 +6,7 @@ pub mod jobs;
 pub mod models;
 pub mod normalize_phone_no;
 pub mod pagination;
+pub mod repositories;
 pub mod routes;
 pub mod services;
 pub mod state;

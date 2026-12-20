@@ -184,8 +184,8 @@ async fn minimum_order_is_enforced_server_side(pool: PgPool) {
 
     let (_, view) = send(&app, "GET", "/cart", None, None).await; // a rejected checkout leaves the cart alone
     let _ = view;
-    let (_, still) =
-        send_full(&app, "GET", "/cart", None, &[("x-cart-token", &cart)], None).await;    assert_eq!(still["item_count"], 2);
+    let (_, still) = send_full(&app, "GET", "/cart", None, &[("x-cart-token", &cart)], None).await;
+    assert_eq!(still["item_count"], 2);
 }
 
 #[sqlx::test]

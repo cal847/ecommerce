@@ -1,4 +1,4 @@
-use crate::{auth::jwt, error::AppError, models::users::UserRole, state::AppState};
+use crate::{auth::jwt, error::AppError, models::users::UserRole, repositories, state::AppState};
 use axum::{
     extract::FromRequestParts,
     http::{header::AUTHORIZATION, request::Parts},
@@ -59,11 +59,7 @@ async fn require_role(
 ) -> Result<AuthUser, AppError> {
     let user = AuthUser::from_request_parts(parts, state).await?;
     // Don't trust the token for privileged access; the DB is the source of truth.
-    let row: Option<(UserRole, bool)> =
-        sqlx::query_as("SELECT role, is_active FROM users WHERE id = $1")
-            .bind(user.id)
-            .fetch_optional(&state.db)
-            .await?;
+    let row = repositories::auth::require_role(&state.db, user.id).await?;
     match row {
         Some((role, true)) if role == wanted => Ok(AuthUser { role, ..user }),
         _ => {

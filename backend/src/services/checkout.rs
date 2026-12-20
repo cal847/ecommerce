@@ -2,8 +2,9 @@
 
 use crate::{
     error::{AppError, AppResult},
-    models::order::{CheckoutRequest, Order, OrderView},
+    models::order::{CheckoutRequest, OrderView},
     normalize_phone_no::normalize,
+    repositories,
     services::{
         cart::{self, Owner},
         orders, settings,
@@ -16,18 +17,6 @@ use uuid::Uuid;
 pub struct Placed {
     pub order: OrderView,
     pub created: bool, // false = this was a retry of an earlier request
-}
-
-#[derive(sqlx::FromRow)]
-struct Line {
-    variant_id: Uuid,
-    quantity: i32,
-    price_cents: i64,
-    sku: String,
-    variant_name: String,
-    product_name: String,
-    sellable: bool,
-    on_hand: i32,
 }
 
 fn validate_key(key: &str) -> AppResult<&str> {
@@ -79,13 +68,7 @@ pub async fn place_order(
     cart::lock_cart(&mut tx, cart_id).await?;
 
     // Retry of a request that already succeeded: return that order, create nothing.
-    let existing: Option<Uuid> = sqlx::query_scalar(
-        "SELECT id FROM orders WHERE idempotency_scope = $1 AND idempotency_key = $2",
-    )
-    .bind(&scope)
-    .bind(key)
-    .fetch_optional(&mut *tx)
-    .await?;
+    let existing = repositories::orders::checkout_id(&mut tx, &scope, key).await?;
     if let Some(id) = existing {
         return Ok(Placed {
             order: orders::load_view(&mut tx, id).await?,
@@ -95,20 +78,7 @@ pub async fn place_order(
 
     // Lock every variant row, in id order, so two checkouts can never wait on each other in a circle.
     // This is the same row lock adjust_stock takes.
-    let lines = sqlx::query_as::<_, Line>(
-        "SELECT ci.variant_id, ci.quantity, v.price_cents, v.sku, v.name AS variant_name,
-                p.name AS product_name, (v.is_active AND p.is_active) AS sellable,
-                v.stock_on_hand AS on_hand
-         FROM cart_items ci
-         JOIN product_variants v ON v.id = ci.variant_id
-         JOIN products p ON p.id = v.product_id
-         WHERE ci.cart_id = $1
-         ORDER BY v.id
-         FOR UPDATE OF v",
-    )
-    .bind(cart_id)
-    .fetch_all(&mut *tx)
-    .await?;
+    let lines = repositories::orders::checkout_lines(&mut tx, cart_id).await?;
     if lines.is_empty() {
         return Err(empty_cart());
     }
@@ -122,13 +92,7 @@ pub async fn place_order(
             ));
             continue;
         }
-        let reserved: i64 = sqlx::query_scalar(
-            "SELECT COALESCE(SUM(quantity), 0)::bigint FROM stock_reservations
-             WHERE variant_id = $1 AND status = 'active' AND expires_at > now()",
-        )
-        .bind(l.variant_id)
-        .fetch_one(&mut *tx)
-        .await?;
+        let reserved = repositories::orders::reserved_quantity(&mut tx, l.variant_id).await?;
         let available = (l.on_hand as i64 - reserved).max(0);
         if l.quantity as i64 > available {
             problems.push(format!(
@@ -160,45 +124,35 @@ pub async fn place_order(
     }
     let fee = settings::delivery_fee(subtotal, &cfg);
 
-    let order = sqlx::query_as::<_, Order>(
-        "INSERT INTO orders (user_id, customer_name, customer_phone, delivery_address, delivery_notes,
-                             subtotal_cents, delivery_fee_cents, total_cents, idempotency_scope, idempotency_key)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING *",
+    let order = repositories::orders::insert_order(
+        &mut tx,
+        user_id,
+        &name,
+        &phone,
+        &address,
+        &notes,
+        subtotal,
+        fee,
+        subtotal + fee,
+        &scope,
+        key,
     )
-    .bind(user_id).bind(&name).bind(&phone).bind(&address).bind(&notes)
-    .bind(subtotal).bind(fee).bind(subtotal + fee).bind(&scope).bind(key)
-    .fetch_one(&mut *tx).await
+    .await
     .map_err(|e| AppError::on_unique(e, "this checkout request is already being processed"))?;
 
     for l in &lines {
-        sqlx::query(
-            "INSERT INTO order_items (order_id, variant_id, product_name, variant_name, sku, unit_price_cents, quantity)
-             VALUES ($1, $2, $3, $4, $5, $6, $7)",
+        repositories::orders::insert_order_item(&mut tx, order.id, l).await?;
+        repositories::orders::insert_reservation(
+            &mut tx,
+            order.id,
+            l.variant_id,
+            l.quantity,
+            cfg.reservation_ttl_minutes,
         )
-        .bind(order.id).bind(l.variant_id).bind(&l.product_name).bind(&l.variant_name)
-        .bind(&l.sku).bind(l.price_cents).bind(l.quantity)
-        .execute(&mut *tx).await?;
-
-        sqlx::query(
-            "INSERT INTO stock_reservations (order_id, variant_id, quantity, expires_at)
-             VALUES ($1, $2, $3, now() + make_interval(mins => $4))",
-        )
-        .bind(order.id)
-        .bind(l.variant_id)
-        .bind(l.quantity)
-        .bind(cfg.reservation_ttl_minutes)
-        .execute(&mut *tx)
         .await?;
     }
 
-    sqlx::query(
-        "INSERT INTO order_status_history (order_id, from_status, to_status, changed_by, note)
-         VALUES ($1, NULL, 'pending_payment', $2, 'order placed')",
-    )
-    .bind(order.id)
-    .bind(user_id)
-    .execute(&mut *tx)
-    .await?;
+    repositories::orders::record_placed(&mut tx, order.id, user_id).await?;
 
     cart::clear_items(&mut tx, cart_id).await?;
     let view = orders::load_view(&mut tx, order.id).await?;

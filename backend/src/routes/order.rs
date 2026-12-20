@@ -1,21 +1,23 @@
-use axum::{
-    extract::{Path, Query, State},
-    http::{HeaderMap, StatusCode},
-    routing::{get, post},
-    Json, Router,
-};
-use serde::Deserialize;
-use uuid::Uuid;
 use super::cart::CartOwner;
 use crate::{
     auth::extractor::{AuthUser, MaybeAuth},
     error::{AppError, AppResult},
     models::order::{CheckoutRequest, Order, OrderView},
-    normalize_phone_no::normalize,
     pagination::Page,
-    services::{checkout, orders::{self, Access}},
+    services::{
+        checkout,
+        orders::{self, Access},
+    },
     state::AppState,
 };
+use axum::{
+    Json, Router,
+    extract::{Path, Query, State},
+    http::{HeaderMap, StatusCode},
+    routing::{get, post},
+};
+use serde::Deserialize;
+use uuid::Uuid;
 
 pub fn router() -> Router<AppState> {
     Router::new()
@@ -37,7 +39,11 @@ async fn place_order(
         .and_then(|v| v.to_str().ok())
         .ok_or_else(|| AppError::Validation("the Idempotency-Key header is required".into()))?;
     let placed = checkout::place_order(&s.db, owner, key, req).await?;
-    let status = if placed.created { StatusCode::CREATED } else { StatusCode::OK };
+    let status = if placed.created {
+        StatusCode::CREATED
+    } else {
+        StatusCode::OK
+    };
     Ok((status, Json(placed.order)))
 }
 
@@ -52,11 +58,19 @@ async fn my_orders(
     auth: AuthUser,
     Query(p): Query<PageParams>,
 ) -> AppResult<Json<Page<Order>>> {
-    Ok(Json(orders::history(&s.db, auth.id, p.page, p.per_page).await?))
+    Ok(Json(
+        orders::history(&s.db, auth.id, p.page, p.per_page).await?,
+    ))
 }
 
-async fn get_mine(State(s): State<AppState>, auth: AuthUser, Path(token): Path<Uuid>) -> AppResult<Json<OrderView>> {
-    Ok(Json(orders::get(&s.db, token, Access::Owner(auth.id)).await?))
+async fn get_mine(
+    State(s): State<AppState>,
+    auth: AuthUser,
+    Path(token): Path<Uuid>,
+) -> AppResult<Json<OrderView>> {
+    Ok(Json(
+        orders::get(&s.db, token, Access::Owner(auth.id)).await?,
+    ))
 }
 
 /// Phone goes in the body, not the URL: URLs end up in proxy and browser logs.
@@ -66,9 +80,13 @@ struct LookupRequest {
     phone: String,
 }
 
-async fn lookup(State(s): State<AppState>, Json(req): Json<LookupRequest>) -> AppResult<Json<OrderView>> {
-    let phone = normalize(&req.phone).ok_or(AppError::NotFound("order"))?;
-    Ok(Json(orders::get(&s.db, req.public_token, Access::Phone(phone)).await?))
+async fn lookup(
+    State(s): State<AppState>,
+    Json(req): Json<LookupRequest>,
+) -> AppResult<Json<OrderView>> {
+    Ok(Json(
+        orders::lookup(&s.db, req.public_token, &req.phone).await?,
+    ))
 }
 
 #[derive(Deserialize)]
@@ -83,12 +101,7 @@ async fn cancel(
     Path(token): Path<Uuid>,
     Json(req): Json<CancelRequest>,
 ) -> AppResult<Json<OrderView>> {
-    let (access, actor) = match user {
-        Some(u) => (Access::Owner(u.id), Some(u.id)),
-        None => {
-            let phone = req.phone.ok_or_else(|| AppError::Validation("phone is required".into()))?;
-            (Access::Phone(normalize(&phone).ok_or(AppError::NotFound("order"))?), None)
-        }
-    };
-    Ok(Json(orders::cancel(&s.db, token, access, actor).await?))
+    Ok(Json(
+        orders::cancel_request(&s.db, token, user.map(|u| u.id), req.phone).await?,
+    ))
 }
