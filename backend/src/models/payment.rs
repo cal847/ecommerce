@@ -1,6 +1,7 @@
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
+use crate::models::{mpesa::MpesaKind, order::OrderStatus};
 
 #[derive(sqlx::Type, Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
 #[sqlx(type_name = "reservation_status", rename_all = "snake_case")]
@@ -50,8 +51,26 @@ pub struct Payment {
     #[serde(skip_serializing)]
     pub raw_callback: Option<serde_json::Value>,
 
+    pub kind: MpesaKind,
+    pub shortcode: String,
+    pub till_number: Option<String>,
+    pub needs_review: bool,
+    pub review_reason: Option<String>,
+
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
+}
+
+#[derive(Serialize, Debug)]
+pub struct PaymentStatusView {
+    pub order_status: OrderStatus,
+    pub payment_status: Option<PaymentStatus>, // None = no prompt sent yet
+    pub amount_cents: i64,
+    pub mpesa_receipt: Option<String>,
+    pub message: Option<String>,
+    pub can_retry: bool,
+    pub attempts_left: i64,
+    pub payment_expires_at: Option<DateTime<Utc>>, // drive a countdown from this
 }
 
 #[derive(sqlx::Type, Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]

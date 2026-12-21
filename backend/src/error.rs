@@ -9,20 +9,30 @@ use serde_json::json;
 pub enum AppError {
     #[error("{0} not found")]
     NotFound(&'static str),
+
     #[error("{0}")]
     Validation(String),
+
     #[error("authentication required or credentials invalid")]
     Unauthorized,
+
     #[error("you do not have permission to do that")]
     Forbidden,
+
     #[error("{0}")]
     Conflict(String),
+
     #[error("too many requests, retry in {retry_after_secs}s")]
     TooManyRequests { retry_after_secs: u64 },
+
     #[error(transparent)]
     Db(#[from] sqlx::Error),
+
     #[error(transparent)]
     Internal(#[from] anyhow::Error),
+
+    #[error("{0}")]
+    BadGateway(String),
 }
 
 impl AppError {
@@ -36,7 +46,8 @@ impl AppError {
             AppError::TooManyRequests { .. } => (StatusCode::TOO_MANY_REQUESTS, "rate_limited"),
             AppError::Db(_) | AppError::Internal(_) => {
                 (StatusCode::INTERNAL_SERVER_ERROR, "internal_error")
-            }
+            },
+            AppError::BadGateway(_) => (StatusCode::BAD_GATEWAY, "payment_provider_unavailable"),
         }
     }
 

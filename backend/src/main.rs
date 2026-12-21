@@ -1,4 +1,4 @@
-use backend::{auth, config, routes, state};
+use backend::{auth, config, routes, state, services};
 
 use sqlx::postgres::PgPoolOptions;
 // use tower_http::{compression::CompressionLayer, trace::TraceLayer};
@@ -24,16 +24,18 @@ async fn main() -> anyhow::Result<()> {
         .max_connections(10)
         .connect(&cfg.database_url)
         .await?;
-    sqlx::migrate!().run(&db).await?;
+    sqlx::migrate!().run(&db).await?; 
 
     let state = state::AppState {
         db,
         config: std::sync::Arc::new(cfg),
         google: std::sync::Arc::new(auth::google::GoogleKeys::new()),
+        mpesa: std::sync::Arc::new(services::mpesa_client::DarajaClient::new(cfg.mpesa.clone()))),
     };
 
     backend::jobs::spawn_cart_cleanup(state.db.clone());
     backend::jobs::spawn_order_expiry(state.db.clone());
+    backend::jobs::spawn_payment_reconciliation(state.db.clone(), state.mpesa.clone());
 
     let app = routes::app(state);
 

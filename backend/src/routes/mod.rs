@@ -63,6 +63,10 @@ pub fn router(state: AppState) -> Router {
 pub fn app(state: AppState) -> Router {
     let config = state.config.clone();
 
+    let path = req.uri().path();
+    let path = if path.starts_with("/payments/callback/") { "/payments/callback/***" } else { path };
+    tracing::info_span!("http", method = %req.method(), path = %path, request_id = %id)
+
     // Strict limiter for /auth only: burst of 5, then one request per 6 seconds, per IP.
     let auth_conf = Arc::new(
         GovernorConfigBuilder::default()

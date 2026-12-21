@@ -2,7 +2,7 @@ use crate::{
     error::AppResult,
     models::order::{CheckoutLine, Order, OrderItem, OrderStatus, OrderView},
 };
-use sqlx::{PgConnection, PgPool};
+use sqlx::{PgConnection, PgPool, PgExecutor};
 use uuid::Uuid;
 
 pub async fn checkout_id(
@@ -288,4 +288,20 @@ pub async fn expire_stale(db: &PgPool) -> AppResult<i64> {
     )
     .fetch_one(db)
     .await?)
+}
+
+pub async fn find_id_for_owner(db: impl PgExecutor<'_>, token: Uuid, user: Uuid) -> AppResult<Option<Uuid>> {
+    Ok(sqlx::query_scalar("SELECT id FROM orders WHERE public_token = $1 AND user_id = $2")
+        .bind(token).bind(user).fetch_optional(db).await?)
+}
+
+pub async fn find_id_for_phone(db: impl PgExecutor<'_>, token: Uuid, phone: &str) -> AppResult<Option<Uuid>> {
+    Ok(sqlx::query_scalar("SELECT id FROM orders WHERE public_token = $1 AND customer_phone = $2")
+        .bind(token).bind(phone).fetch_optional(db).await?)
+}
+
+pub async fn decrement_stock(db: impl PgExecutor<'_>, variant_id: Uuid, qty: i32) -> AppResult<()> {
+    sqlx::query("UPDATE product_variants SET stock_on_hand = stock_on_hand - $2 WHERE id = $1")
+        .bind(variant_id).bind(qty).execute(db).await?;
+    Ok(())
 }
