@@ -1,7 +1,7 @@
+use crate::models::{mpesa::MpesaKind, order::OrderStatus};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
-use crate::models::{mpesa::MpesaKind, order::OrderStatus};
 
 #[derive(sqlx::Type, Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
 #[sqlx(type_name = "reservation_status", rename_all = "snake_case")]

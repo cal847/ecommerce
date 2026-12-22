@@ -1,5 +1,6 @@
-use crate::services::{cart, orders};
+use crate::services::{cart, mpesa_client::MpesaGateway, orders, payments};
 use sqlx::PgPool;
+use std::sync::Arc;
 use std::time::Duration;
 
 /// Deletes guest carts untouched for 30 days. User carts are kept.
@@ -27,6 +28,19 @@ pub fn spawn_order_expiry(db: PgPool) {
                 Ok(0) => {}
                 Ok(n) => tracing::info!(expired = n, "unpaid orders expired and stock released"),
                 Err(e) => tracing::error!(error = ?e, "order expiry job failed"),
+            }
+        }
+    });
+}
+
+/// Every 30s: ask Daraja about payments whose callback hasn't arrived.
+pub fn spawn_payment_reconciliation(db: PgPool, gateway: Arc<dyn MpesaGateway>) {
+    tokio::spawn(async move {
+        let mut tick = tokio::time::interval(Duration::from_secs(30));
+        loop {
+            tick.tick().await;
+            if let Err(e) = payments::reconcile(&db, gateway.as_ref()).await {
+                tracing::error!(error = ?e, "payment reconciliation failed");
             }
         }
     });

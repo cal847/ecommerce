@@ -1,4 +1,5 @@
 #![allow(dead_code)]
+use async_trait::async_trait;
 use axum::{
     Router,
     body::Body,
@@ -7,20 +8,62 @@ use axum::{
 };
 use backend::{
     auth::{google::GoogleKeys, jwt},
-    config::Config,
+    config::{Config, MpesaConfig, MpesaEnv},
     models::users::UserRole,
+    services::mpesa_client::{
+        GatewayError, MpesaGateway, QueryResult, StkPushAccepted, StkPushRequest, StkQueryRequest,
+    },
     state::AppState,
 };
 use http_body_util::BodyExt;
 use serde_json::{Value, json};
 use sqlx::PgPool;
+use std::sync::{
+    Mutex,
+    atomic::{AtomicBool, AtomicU32, Ordering},
+};
 use std::{net::SocketAddr, sync::Arc};
 use tower::ServiceExt;
 use uuid::Uuid;
 
 pub const SECRET: &str = "test-secret-test-secret-test-secret-123";
+pub const CALLBACK_SECRET: &str = "test-callback-secret-test-callback-1234";
 
-pub fn state(pool: PgPool) -> AppState {
+
+pub fn mpesa_cfg() -> MpesaConfig {
+    MpesaConfig {
+        env: MpesaEnv::Sandbox,
+        consumer_key: "k".into(), consumer_secret: "s".into(), passkey: "p".into(),
+        callback_base_url: "https://example.test".into(),
+        callback_secret: CALLBACK_SECRET.into(),
+    }
+}
+
+/// Stands in for Safaricom. Records pushes, can simulate an outage, and scripts STK query answers.
+#[derive(Default)]
+pub struct FakeMpesa {
+    pub pushes: Mutex<Vec<StkPushRequest>>,
+    pub fail_next_push: AtomicBool,
+    pub query_result: Mutex<Option<QueryResult>>, // None = still processing
+    counter: AtomicU32,
+}
+
+#[async_trait]
+impl MpesaGateway for FakeMpesa {
+    async fn stk_push(&self, req: StkPushRequest) -> Result<StkPushAccepted, GatewayError> {
+        if self.fail_next_push.swap(false, Ordering::SeqCst) {
+            return Err(GatewayError::Unavailable("simulated outage".into()));
+        }
+        self.pushes.lock().unwrap().push(req);
+        let n = self.counter.fetch_add(1, Ordering::SeqCst);
+        Ok(StkPushAccepted { merchant_request_id: format!("m-{n}"), checkout_request_id: format!("ws_CO_{n}") })
+    }
+    async fn stk_query(&self, _req: StkQueryRequest) -> Result<QueryResult, GatewayError> {
+        Ok(self.query_result.lock().unwrap().clone().unwrap_or(QueryResult::Processing))
+    }
+}
+
+pub fn state_with(pool: PgPool, gateway: Arc<dyn MpesaGateway>) -> AppState {
     let config = Config {
         database_url: String::new(),
         port: 0,
@@ -28,16 +71,26 @@ pub fn state(pool: PgPool) -> AppState {
         google_client_id: String::new(),
         access_ttl_secs: 900,
         cors_origins: vec![],
+        mpesa: mpesa_cfg(),
     };
     AppState {
         db: pool,
         config: Arc::new(config),
         google: Arc::new(GoogleKeys::new()),
+        mpesa: gateway,
     }
+}
+
+pub fn state(pool: PgPool) -> AppState {
+    state_with(pool, Arc::new(FakeMpesa::default()))
 }
 
 pub fn app(pool: PgPool) -> Router {
     backend::routes::router(state(pool))
+}
+
+pub fn app_with(pool: PgPool, gateway: Arc<dyn MpesaGateway>) -> Router {
+    backend::routes::router(state_with(pool, gateway))
 }
 
 /// Inserts a user directly (no argon2 cost) and returns a valid access token.

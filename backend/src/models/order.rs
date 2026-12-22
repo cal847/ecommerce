@@ -93,7 +93,7 @@ pub struct OrderView {
 }
 
 #[derive(sqlx::FromRow)]
-pub(crate) struct CheckoutLine {
+pub struct CheckoutLine {
     pub variant_id: Uuid,
     pub quantity: i32,
     pub price_cents: i64,

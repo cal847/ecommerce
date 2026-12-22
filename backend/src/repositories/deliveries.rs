@@ -92,9 +92,14 @@ pub async fn active_rider_exists(conn: &mut PgConnection, id: Uuid) -> AppResult
     .await?)
 }
 
-pub async fn create_unassigned(db: impl sqlx::PgExecutor<'_>, order_id: uuid::Uuid) -> crate::error::AppResult<()> {
+pub async fn create_unassigned(
+    db: impl sqlx::PgExecutor<'_>,
+    order_id: uuid::Uuid,
+) -> crate::error::AppResult<()> {
     sqlx::query("INSERT INTO deliveries (order_id) VALUES ($1) ON CONFLICT (order_id) DO NOTHING")
-        .bind(order_id).execute(db).await?;
+        .bind(order_id)
+        .execute(db)
+        .await?;
     Ok(())
 }
 

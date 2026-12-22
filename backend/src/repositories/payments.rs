@@ -125,7 +125,7 @@ pub struct Filter {
     pub status: Option<PaymentStatus>,
 }
 
-fn push_filter(qb: &mut QueryBuilder<'_, Postgres>, f: &Filter) {
+fn push_filter(qb: &mut QueryBuilder<Postgres>, f: &Filter) {
     qb.push(" WHERE TRUE");
     if f.problem {
         qb.push(" AND needs_review");

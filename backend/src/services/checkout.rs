@@ -12,7 +12,6 @@ use crate::{
     validation::text,
 };
 use sqlx::PgPool;
-use uuid::Uuid;
 
 pub struct Placed {
     pub order: OrderView,

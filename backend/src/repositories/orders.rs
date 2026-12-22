@@ -2,8 +2,97 @@ use crate::{
     error::AppResult,
     models::order::{CheckoutLine, Order, OrderItem, OrderStatus, OrderView},
 };
-use sqlx::{PgConnection, PgPool, PgExecutor};
+use sqlx::{PgConnection, PgExecutor, PgPool};
 use uuid::Uuid;
+
+#[derive(Default)]
+pub struct Filter {
+    pub status: Option<OrderStatus>,
+    pub q: Option<String>, // order number, or part of a phone number
+}
+
+pub async fn list(
+    conn: &mut PgConnection,
+    filter: &Filter,
+    limit: i64,
+    offset: i64,
+) -> AppResult<(Vec<Order>, i64)> {
+    let total = sqlx::query_scalar::<_, i64>(
+        "SELECT COUNT(*) FROM orders
+         WHERE ($1::order_status IS NULL OR status = $1)
+           AND ($2::text IS NULL OR order_number::text ILIKE '%' || $2 || '%'
+                OR customer_phone ILIKE '%' || $2 || '%')",
+    )
+    .bind(filter.status)
+    .bind(filter.q.as_deref())
+    .fetch_one(&mut *conn)
+    .await?;
+
+    let items = sqlx::query_as::<_, Order>(
+        "SELECT * FROM orders
+         WHERE ($1::order_status IS NULL OR status = $1)
+           AND ($2::text IS NULL OR order_number::text ILIKE '%' || $2 || '%'
+                OR customer_phone ILIKE '%' || $2 || '%')
+         ORDER BY created_at DESC
+         LIMIT $3 OFFSET $4",
+    )
+    .bind(filter.status)
+    .bind(filter.q.as_deref())
+    .bind(limit)
+    .bind(offset)
+    .fetch_all(&mut *conn)
+    .await?;
+
+    Ok((items, total))
+}
+
+pub async fn find(conn: &mut PgConnection, id: Uuid) -> AppResult<Option<Order>> {
+    Ok(sqlx::query_as::<_, Order>("SELECT * FROM orders WHERE id = $1")
+        .bind(id)
+        .fetch_optional(&mut *conn)
+        .await?)
+}
+
+pub async fn find_for_update(conn: &mut PgConnection, id: Uuid) -> AppResult<Option<Order>> {
+    Ok(sqlx::query_as::<_, Order>("SELECT * FROM orders WHERE id = $1 FOR UPDATE")
+        .bind(id)
+        .fetch_optional(&mut *conn)
+        .await?)
+}
+
+pub async fn set_status(
+    conn: &mut PgConnection,
+    id: Uuid,
+    status: OrderStatus,
+) -> AppResult<()> {
+    sqlx::query("UPDATE orders SET status = $2, updated_at = now() WHERE id = $1")
+        .bind(id)
+        .bind(status)
+        .execute(&mut *conn)
+        .await?;
+    Ok(())
+}
+
+pub async fn claim(
+    conn: &mut PgConnection,
+    token: Uuid,
+    phone: &str,
+    user_id: Uuid,
+) -> AppResult<Option<Uuid>> {
+    Ok(sqlx::query_scalar(
+        "UPDATE orders
+         SET user_id = $3, updated_at = now()
+         WHERE public_token = $1 AND customer_phone = $2
+           AND (user_id IS NULL OR user_id = $3)
+         RETURNING id",
+    )
+    .bind(token)
+    .bind(phone)
+    .bind(user_id)
+    .fetch_optional(&mut *conn)
+    .await?)
+}
+
 
 pub async fn checkout_id(
     conn: &mut PgConnection,
@@ -120,6 +209,19 @@ pub async fn insert_reservation(
     .bind(ttl_minutes)
     .execute(&mut *conn)
     .await?;
+    Ok(())
+}
+
+pub async fn insert_order_history(
+    db: impl PgExecutor<'_>, order_id: Uuid, from: Option<OrderStatus>, to: OrderStatus,
+    changed_by: Option<Uuid>, note: Option<&str>,
+) -> AppResult<()> {
+    sqlx::query(
+        "INSERT INTO order_status_history (order_id, from_status, to_status, changed_by, note)
+         VALUES ($1, $2, $3, $4, $5)",
+    )
+    .bind(order_id).bind(from).bind(to).bind(changed_by).bind(note)
+    .execute(db).await?;
     Ok(())
 }
 
@@ -290,18 +392,39 @@ pub async fn expire_stale(db: &PgPool) -> AppResult<i64> {
     .await?)
 }
 
-pub async fn find_id_for_owner(db: impl PgExecutor<'_>, token: Uuid, user: Uuid) -> AppResult<Option<Uuid>> {
-    Ok(sqlx::query_scalar("SELECT id FROM orders WHERE public_token = $1 AND user_id = $2")
-        .bind(token).bind(user).fetch_optional(db).await?)
+pub async fn find_id_for_owner(
+    db: impl PgExecutor<'_>,
+    token: Uuid,
+    user: Uuid,
+) -> AppResult<Option<Uuid>> {
+    Ok(
+        sqlx::query_scalar("SELECT id FROM orders WHERE public_token = $1 AND user_id = $2")
+            .bind(token)
+            .bind(user)
+            .fetch_optional(db)
+            .await?,
+    )
 }
 
-pub async fn find_id_for_phone(db: impl PgExecutor<'_>, token: Uuid, phone: &str) -> AppResult<Option<Uuid>> {
-    Ok(sqlx::query_scalar("SELECT id FROM orders WHERE public_token = $1 AND customer_phone = $2")
-        .bind(token).bind(phone).fetch_optional(db).await?)
+pub async fn find_id_for_phone(
+    db: impl PgExecutor<'_>,
+    token: Uuid,
+    phone: &str,
+) -> AppResult<Option<Uuid>> {
+    Ok(
+        sqlx::query_scalar("SELECT id FROM orders WHERE public_token = $1 AND customer_phone = $2")
+            .bind(token)
+            .bind(phone)
+            .fetch_optional(db)
+            .await?,
+    )
 }
 
 pub async fn decrement_stock(db: impl PgExecutor<'_>, variant_id: Uuid, qty: i32) -> AppResult<()> {
     sqlx::query("UPDATE product_variants SET stock_on_hand = stock_on_hand - $2 WHERE id = $1")
-        .bind(variant_id).bind(qty).execute(db).await?;
+        .bind(variant_id)
+        .bind(qty)
+        .execute(db)
+        .await?;
     Ok(())
 }

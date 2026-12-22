@@ -18,12 +18,16 @@ use tower_http::{
 
 mod admin_catalogue;
 mod admin_deliveries;
+mod admin_payments;
 mod admin_users;
+mod admin_orders;
 mod auth;
 mod cart;
 mod catalogue;
 mod health;
-mod order;
+mod mpesa;
+mod orders;
+mod payments;
 mod rider;
 mod settings;
 
@@ -36,7 +40,10 @@ fn core(state: &AppState) -> Router {
     let admin = admin_users::router()
         .merge(admin_catalogue::router())
         .merge(admin_deliveries::router())
-        .merge(settings::admin_router());
+        .merge(settings::admin_router())
+        .merge(admin_orders::router())
+        .merge(admin_payments::router());
+
     Router::new()
         .route("/health", get(health::health))
         .route("/products", get(catalogue::list_products))
@@ -45,6 +52,7 @@ fn core(state: &AppState) -> Router {
         .nest("/rider", rider::router())
         .nest("/admin", admin)
         .route("/settings", get(settings::get_public))
+        .merge(mpesa::router())
         .with_state(state.clone())
 }
 
@@ -52,7 +60,9 @@ fn core(state: &AppState) -> Router {
 pub fn router(state: AppState) -> Router {
     let auth = auth::router().with_state(state.clone());
     let cart = cart::router().with_state(state.clone());
-    let orders = order::router().with_state(state.clone());
+    let orders = orders::router()
+        .merge(payments::router())
+        .with_state(state.clone());
     core(&state)
         .nest("/auth", auth)
         .nest("/cart", cart)
@@ -62,10 +72,6 @@ pub fn router(state: AppState) -> Router {
 /// Production app: routes plus rate limits, CORS, tracing, timeouts, headers.
 pub fn app(state: AppState) -> Router {
     let config = state.config.clone();
-
-    let path = req.uri().path();
-    let path = if path.starts_with("/payments/callback/") { "/payments/callback/***" } else { path };
-    tracing::info_span!("http", method = %req.method(), path = %path, request_id = %id)
 
     // Strict limiter for /auth only: burst of 5, then one request per 6 seconds, per IP.
     let auth_conf = Arc::new(
@@ -128,7 +134,7 @@ pub fn app(state: AppState) -> Router {
             limiter.retain_recent();
         }
     });
-    let orders = order::router()
+    let orders = orders::router()
         .with_state(state.clone())
         .layer(GovernorLayer::new(orders_conf))
         .layer(SetResponseHeaderLayer::overriding(
@@ -191,8 +197,14 @@ fn with_middleware(router: Router, config: &crate::config::Config) -> Router {
                         .get("x-request-id")
                         .and_then(|v| v.to_str().ok())
                         .unwrap_or("-");
+                    let path = req.uri().path();
+                    let path = if path.starts_with("/payments/callback/") {
+                        "/payments/callback/***"
+                    } else {
+                        path
+                    };
                     tracing::info_span!("http",
-                        method = %req.method(), path = %req.uri().path(), request_id = %id)
+                        method = %req.method(), path = %path, request_id = %id)
                 }),
             )
             .layer(PropagateRequestIdLayer::new(request_id))

@@ -7,3 +7,4 @@ pub mod order;
 pub mod payment;
 pub mod settings;
 pub mod users;
+pub mod mpesa;

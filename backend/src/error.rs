@@ -46,7 +46,7 @@ impl AppError {
             AppError::TooManyRequests { .. } => (StatusCode::TOO_MANY_REQUESTS, "rate_limited"),
             AppError::Db(_) | AppError::Internal(_) => {
                 (StatusCode::INTERNAL_SERVER_ERROR, "internal_error")
-            },
+            }
             AppError::BadGateway(_) => (StatusCode::BAD_GATEWAY, "payment_provider_unavailable"),
         }
     }

@@ -8,3 +8,7 @@ pub mod deliveries;
 pub mod health;
 pub mod orders;
 pub mod settings;
+pub mod mpesa_client;
+pub mod order_admin;
+pub mod mpesa_account;
+pub mod payments;

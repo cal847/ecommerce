@@ -109,12 +109,12 @@ pub fn parse_push_response(status: u16, text: &str) -> Result<StkPushAccepted, G
 pub fn parse_query_response(status: u16, text: &str) -> Result<QueryResult, GatewayError> {
     let v: Value = serde_json::from_str(text)
         .map_err(|_| GatewayError::Unavailable(format!("unreadable response (HTTP {status})")))?;
-    if (200..300).contains(&status) {
-        if let Some(code) = v.get("ResultCode").and_then(as_code) {
+    if (200..300).contains(&status) 
+        && let Some(code) = v.get("ResultCode").and_then(as_code) {
             let desc = v["ResultDesc"].as_str().unwrap_or("").to_string();
             return Ok(QueryResult::Finished { code, desc });
         }
-    }
+    
     // Daraja answers "still being processed" with an error body, not a result.
     let msg = v["errorMessage"].as_str().unwrap_or("no result").to_string();
     if msg.to_lowercase().contains("being processed") { Ok(QueryResult::Processing) } else { Err(GatewayError::Unavailable(msg)) }
@@ -156,11 +156,11 @@ impl DarajaClient {
     }
 
     async fn access_token(&self) -> Result<String, GatewayError> {
-        if let Some((tok, expires)) = &*self.token.read().await {
-            if Instant::now() < *expires {
+        if let Some((tok, expires)) = &*self.token.read().await 
+            && Instant::now() < *expires {
                 return Ok(tok.clone());
             }
-        }
+        
         #[derive(Deserialize)]
         struct Token { access_token: String, expires_in: String }
 
