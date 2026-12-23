@@ -417,7 +417,7 @@ async fn low_stock_uses_available_stock_after_reservations(pool: PgPool) {
     );
 
     // the shop-wide setting drives the default, and is validated
-    let (s, _) = send(
+    let (s, body) = send(
         &app,
         "PATCH",
         "/admin/settings",
@@ -425,8 +425,8 @@ async fn low_stock_uses_available_stock_after_reservations(pool: PgPool) {
         Some(json!({ "low_stock_threshold": -1 })),
     )
     .await;
-    assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY);
-    let (s, _) = send(
+    assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+    let (s, body) = send(
         &app,
         "PATCH",
         "/admin/settings",
@@ -434,7 +434,9 @@ async fn low_stock_uses_available_stock_after_reservations(pool: PgPool) {
         Some(json!({ "low_stock_threshold": 0 })),
     )
     .await;
-    assert_eq!(s, StatusCode::OK);
+    println!("PATCH status: {s}");
+    println!("PATCH response: {body}");
+    assert_eq!(s, StatusCode::OK, "{body}");
     let (_, r) = send(
         &app,
         "GET",

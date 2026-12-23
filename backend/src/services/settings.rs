@@ -39,6 +39,13 @@ pub async fn update(db: &PgPool, admin: Uuid, req: UpdateSettings) -> AppResult<
             "reservation_ttl_minutes must be between 1 and 30".into(),
         ));
     }
+    if let Some(t) = req.low_stock_threshold 
+        && !(0..=100_000).contains(&t) {
+            return Err(AppError::Validation(
+                "low_stock_threshold must be between 0 and 100,000".into(),
+            ));
+        }
+    
 
     for (field, v) in [
         ("min_order_cents", req.min_order_cents),

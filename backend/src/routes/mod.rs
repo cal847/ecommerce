@@ -16,6 +16,7 @@ use tower_http::{
     trace::TraceLayer,
 };
 
+mod admin_analytics;
 mod admin_catalogue;
 mod admin_deliveries;
 mod admin_orders;
@@ -42,7 +43,8 @@ fn core(state: &AppState) -> Router {
         .merge(admin_deliveries::router())
         .merge(settings::admin_router())
         .merge(admin_orders::router())
-        .merge(admin_payments::router());
+        .merge(admin_payments::router())
+        .merge(admin_analytics::router());
 
     Router::new()
         .route("/health", get(health::health))

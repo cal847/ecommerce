@@ -1,13 +1,14 @@
-use axum::{extract::{Query, State}, routing::get, Json, Router};
-use chrono::NaiveDate;
-use serde::Deserialize;
 use crate::{
-    auth::extractor::AdminUser,
-    error::AppResult,
-    models::analytics::*,
-    services::analytics,
+    auth::extractor::AdminUser, error::AppResult, models::analytics::*, services::analytics,
     state::AppState,
 };
+use axum::{
+    Json, Router,
+    extract::{Query, State},
+    routing::get,
+};
+use chrono::NaiveDate;
+use serde::Deserialize;
 
 pub fn router() -> Router<AppState> {
     Router::new()
@@ -30,8 +31,14 @@ struct RevenueParams {
     to: Option<NaiveDate>,
 }
 
-async fn revenue(State(s): State<AppState>, _a: AdminUser, Query(p): Query<RevenueParams>) -> AppResult<Json<RevenueReport>> {
-    Ok(Json(analytics::revenue(&s.db, p.granularity, p.from, p.to).await?))
+async fn revenue(
+    State(s): State<AppState>,
+    _a: AdminUser,
+    Query(p): Query<RevenueParams>,
+) -> AppResult<Json<RevenueReport>> {
+    Ok(Json(
+        analytics::revenue(&s.db, p.granularity, p.from, p.to).await?,
+    ))
 }
 
 #[derive(Deserialize)]
@@ -45,8 +52,14 @@ struct TopParams {
     limit: Option<i64>,
 }
 
-async fn top_products(State(s): State<AppState>, _a: AdminUser, Query(p): Query<TopParams>) -> AppResult<Json<TopProductsReport>> {
-    Ok(Json(analytics::top_products(&s.db, p.from, p.to, p.by, p.sort, p.limit).await?))
+async fn top_products(
+    State(s): State<AppState>,
+    _a: AdminUser,
+    Query(p): Query<TopParams>,
+) -> AppResult<Json<TopProductsReport>> {
+    Ok(Json(
+        analytics::top_products(&s.db, p.from, p.to, p.by, p.sort, p.limit).await?,
+    ))
 }
 
 #[derive(Deserialize)]
@@ -55,8 +68,14 @@ struct RangeParams {
     to: Option<NaiveDate>,
 }
 
-async fn orders_by_status(State(s): State<AppState>, _a: AdminUser, Query(p): Query<RangeParams>) -> AppResult<Json<OrdersByStatus>> {
-    Ok(Json(analytics::orders_by_status(&s.db, p.from, p.to).await?))
+async fn orders_by_status(
+    State(s): State<AppState>,
+    _a: AdminUser,
+    Query(p): Query<RangeParams>,
+) -> AppResult<Json<OrdersByStatus>> {
+    Ok(Json(
+        analytics::orders_by_status(&s.db, p.from, p.to).await?,
+    ))
 }
 
 #[derive(Deserialize)]
@@ -66,6 +85,12 @@ struct LowStockParams {
     per_page: Option<i64>,
 }
 
-async fn low_stock(State(s): State<AppState>, _a: AdminUser, Query(p): Query<LowStockParams>) -> AppResult<Json<LowStockReport>> {
-    Ok(Json(analytics::low_stock(&s.db, p.threshold, p.page, p.per_page).await?))
+async fn low_stock(
+    State(s): State<AppState>,
+    _a: AdminUser,
+    Query(p): Query<LowStockParams>,
+) -> AppResult<Json<LowStockReport>> {
+    Ok(Json(
+        analytics::low_stock(&s.db, p.threshold, p.page, p.per_page).await?,
+    ))
 }
