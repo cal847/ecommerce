@@ -1,101 +1,14 @@
 use crate::{
     error::AppResult,
     models::{
-        delivery::{RiderDelivery, RiderSummary},
-        order::OrderStatus,
-        payment::DeliveryStatus,
+        delivery::{AdminDelivery, RiderDelivery, TrackingRow},
+        payment::{Delivery, DeliveryStatus},
     },
 };
-use sqlx::{PgConnection, PgPool};
+use sqlx::{PgConnection, PgExecutor, Postgres, QueryBuilder};
 use uuid::Uuid;
 
-const MINE: &str = "d.rider_id = $1 AND (
-    CASE WHEN $2::delivery_status IS NULL
-         THEN d.status IN ('assigned', 'picked_up')
-         ELSE d.status = $2::delivery_status END)";
-
-pub async fn list_riders(db: &PgPool) -> AppResult<Vec<RiderSummary>> {
-    Ok(sqlx::query_as::<_, RiderSummary>(
-        "SELECT u.id, u.full_name, u.phone,
-                COUNT(d.id) FILTER (WHERE d.status IN ('assigned', 'picked_up')) AS active_deliveries
-         FROM users u
-         LEFT JOIN deliveries d ON d.rider_id = u.id
-         WHERE u.role = 'rider' AND u.is_active
-         GROUP BY u.id
-         ORDER BY u.full_name",
-    )
-    .fetch_all(db)
-    .await?)
-}
-
-pub async fn list_for_rider(
-    db: &PgPool,
-    rider_id: Uuid,
-    status: Option<DeliveryStatus>,
-    per_page: i64,
-    offset: i64,
-) -> AppResult<(i64, Vec<RiderDelivery>)> {
-    let (total,): (i64,) = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "SELECT COUNT(*) FROM deliveries d WHERE {MINE}"
-    )))
-    .bind(rider_id)
-    .bind(status)
-    .fetch_one(db)
-    .await?;
-
-    let items = sqlx::query_as::<_, RiderDelivery>(sqlx::AssertSqlSafe(format!(
-        "SELECT d.id, d.order_id, o.order_number, d.status, o.customer_name, o.customer_phone,
-                o.delivery_address, o.delivery_notes, d.assigned_at, d.delivered_at
-         FROM deliveries d JOIN orders o ON o.id = d.order_id
-         WHERE {MINE}
-         ORDER BY d.assigned_at DESC NULLS LAST, d.id
-         LIMIT $3 OFFSET $4"
-    )))
-    .bind(rider_id)
-    .bind(status)
-    .bind(per_page)
-    .bind(offset)
-    .fetch_all(db)
-    .await?;
-    Ok((total, items))
-}
-
-pub async fn delivery_for_assignment(
-    conn: &mut PgConnection,
-    id: Uuid,
-) -> AppResult<Option<(Uuid, DeliveryStatus, Option<Uuid>)>> {
-    Ok(
-        sqlx::query_as(
-            "SELECT order_id, status, rider_id FROM deliveries WHERE id = $1 FOR UPDATE",
-        )
-        .bind(id)
-        .fetch_optional(&mut *conn)
-        .await?,
-    )
-}
-
-pub async fn order_status(conn: &mut PgConnection, id: Uuid) -> AppResult<OrderStatus> {
-    Ok(
-        sqlx::query_scalar("SELECT status FROM orders WHERE id = $1")
-            .bind(id)
-            .fetch_one(&mut *conn)
-            .await?,
-    )
-}
-
-pub async fn active_rider_exists(conn: &mut PgConnection, id: Uuid) -> AppResult<bool> {
-    Ok(sqlx::query_scalar(
-        "SELECT EXISTS(SELECT 1 FROM users WHERE id = $1 AND role = 'rider' AND is_active)",
-    )
-    .bind(id)
-    .fetch_one(&mut *conn)
-    .await?)
-}
-
-pub async fn create_unassigned(
-    db: impl sqlx::PgExecutor<'_>,
-    order_id: uuid::Uuid,
-) -> crate::error::AppResult<()> {
+pub async fn create_unassigned(db: impl PgExecutor<'_>, order_id: Uuid) -> AppResult<()> {
     sqlx::query("INSERT INTO deliveries (order_id) VALUES ($1) ON CONFLICT (order_id) DO NOTHING")
         .bind(order_id)
         .execute(db)
@@ -103,95 +16,173 @@ pub async fn create_unassigned(
     Ok(())
 }
 
-pub async fn assign(conn: &mut PgConnection, delivery_id: Uuid, rider_id: Uuid) -> AppResult<()> {
-    sqlx::query(
-        "UPDATE deliveries SET rider_id = $2, status = 'assigned', assigned_at = now() WHERE id = $1",
-    )
-    .bind(delivery_id)
-    .bind(rider_id)
-    .execute(&mut *conn)
-    .await?;
-    Ok(())
+pub async fn find(db: impl PgExecutor<'_>, id: Uuid) -> AppResult<Option<Delivery>> {
+    Ok(sqlx::query_as("SELECT * FROM deliveries WHERE id = $1")
+        .bind(id)
+        .fetch_optional(db)
+        .await?)
 }
 
-pub async fn delivery_for_rider(
-    conn: &mut PgConnection,
-    id: Uuid,
-    rider_id: Uuid,
-) -> AppResult<Option<(Uuid, DeliveryStatus)>> {
-    Ok(sqlx::query_as(
-        "SELECT order_id, status FROM deliveries WHERE id = $1 AND rider_id = $2 FOR UPDATE",
-    )
-    .bind(id)
-    .bind(rider_id)
-    .fetch_optional(&mut *conn)
-    .await?)
-}
-
-pub async fn order_status_for_update(
-    conn: &mut PgConnection,
-    order_id: Uuid,
-) -> AppResult<OrderStatus> {
+pub async fn find_for_update(db: impl PgExecutor<'_>, id: Uuid) -> AppResult<Option<Delivery>> {
     Ok(
-        sqlx::query_scalar("SELECT status FROM orders WHERE id = $1 FOR UPDATE")
-            .bind(order_id)
-            .fetch_one(&mut *conn)
+        sqlx::query_as("SELECT * FROM deliveries WHERE id = $1 FOR UPDATE")
+            .bind(id)
+            .fetch_optional(db)
             .await?,
     )
 }
 
-pub async fn update_delivery_status(
-    conn: &mut PgConnection,
+/// Ownership is part of the query: someone else's delivery is simply not found.
+pub async fn find_for_rider(
+    db: impl PgExecutor<'_>,
+    id: Uuid,
+    rider: Uuid,
+) -> AppResult<Option<Delivery>> {
+    Ok(
+        sqlx::query_as("SELECT * FROM deliveries WHERE id = $1 AND rider_id = $2")
+            .bind(id)
+            .bind(rider)
+            .fetch_optional(db)
+            .await?,
+    )
+}
+
+pub async fn assign(db: impl PgExecutor<'_>, id: Uuid, rider: Uuid) -> AppResult<Delivery> {
+    Ok(sqlx::query_as(
+        "UPDATE deliveries SET rider_id = $2, status = 'assigned', assigned_at = now() WHERE id = $1 RETURNING *",
+    )
+    .bind(id).bind(rider).fetch_one(db).await?)
+}
+
+pub async fn set_status(
+    db: impl PgExecutor<'_>,
     id: Uuid,
     status: DeliveryStatus,
     note: Option<&str>,
 ) -> AppResult<()> {
     sqlx::query(
-        "UPDATE deliveries
-         SET status = $2,
-             delivered_at = CASE WHEN $2 = 'delivered' THEN now() ELSE delivered_at END,
+        "UPDATE deliveries SET status = $2,
+             delivered_at = CASE WHEN $2::delivery_status = 'delivered' THEN now() ELSE delivered_at END,
              notes = COALESCE($3, notes)
          WHERE id = $1",
     )
-    .bind(id)
-    .bind(status)
-    .bind(note)
-    .execute(&mut *conn)
-    .await?;
+    .bind(id).bind(status).bind(note).execute(db).await?;
     Ok(())
 }
 
-pub async fn update_order_status(
-    conn: &mut PgConnection,
-    order_id: Uuid,
-    status: OrderStatus,
-) -> AppResult<()> {
-    sqlx::query("UPDATE orders SET status = $2, updated_at = now() WHERE id = $1")
-        .bind(order_id)
-        .bind(status)
-        .execute(&mut *conn)
-        .await?;
-    Ok(())
-}
-
-pub async fn record_status_history(
-    conn: &mut PgConnection,
-    order_id: Uuid,
-    old: OrderStatus,
-    new: OrderStatus,
-    rider_id: Uuid,
-    note: Option<&str>,
-) -> AppResult<()> {
-    sqlx::query(
-        "INSERT INTO order_status_history (order_id, from_status, to_status, changed_by, note)
-         VALUES ($1, $2, $3, $4, $5)",
+pub async fn has_active_for_rider(db: impl PgExecutor<'_>, rider: Uuid) -> AppResult<bool> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM deliveries WHERE rider_id = $1 AND status IN ('assigned', 'picked_up'))",
     )
-    .bind(order_id)
-    .bind(old)
-    .bind(new)
-    .bind(rider_id)
-    .bind(note)
-    .execute(&mut *conn)
-    .await?;
-    Ok(())
+    .bind(rider).fetch_one(db).await?)
+}
+
+pub async fn tracking_row(
+    db: impl PgExecutor<'_>,
+    order_id: Uuid,
+) -> AppResult<Option<TrackingRow>> {
+    Ok(sqlx::query_as(
+        "SELECT d.status, u.full_name AS rider_name, u.phone AS rider_phone, d.assigned_at, d.delivered_at
+         FROM deliveries d LEFT JOIN users u ON u.id = d.rider_id
+         WHERE d.order_id = $1",
+    )
+    .bind(order_id).fetch_optional(db).await?)
+}
+
+// ---------- rider's own list ----------
+
+fn push_rider_filter(
+    qb: &mut QueryBuilder<Postgres>,
+    rider: Uuid,
+    status: Option<DeliveryStatus>,
+) {
+    qb.push(" WHERE d.rider_id = ").push_bind(rider);
+    match status {
+        Some(s) => {
+            qb.push(" AND d.status = ").push_bind(s);
+        }
+        None => {
+            qb.push(" AND d.status IN ('assigned', 'picked_up')");
+        } // default: active work only
+    }
+}
+
+pub async fn list_for_rider(
+    conn: &mut PgConnection,
+    rider: Uuid,
+    status: Option<DeliveryStatus>,
+    limit: i64,
+    offset: i64,
+) -> AppResult<(Vec<RiderDelivery>, i64)> {
+    let mut count = QueryBuilder::new("SELECT COUNT(*) FROM deliveries d");
+    push_rider_filter(&mut count, rider, status);
+    let (total,): (i64,) = count.build_query_as().fetch_one(&mut *conn).await?;
+
+    let mut rows = QueryBuilder::new(
+        "SELECT d.id, d.order_id, o.order_number, d.status, o.customer_name, o.customer_phone,
+                o.delivery_address, o.delivery_notes, d.assigned_at, d.delivered_at
+         FROM deliveries d JOIN orders o ON o.id = d.order_id",
+    );
+    push_rider_filter(&mut rows, rider, status);
+    rows.push(" ORDER BY d.assigned_at DESC NULLS LAST, d.id LIMIT ")
+        .push_bind(limit)
+        .push(" OFFSET ")
+        .push_bind(offset);
+    let items = rows
+        .build_query_as::<RiderDelivery>()
+        .fetch_all(&mut *conn)
+        .await?;
+    Ok((items, total))
+}
+
+// ---------- admin queue ----------
+
+#[derive(Default)]
+pub struct AdminFilter {
+    pub status: Option<DeliveryStatus>,
+    pub rider_id: Option<Uuid>,
+}
+
+fn push_admin_filter(qb: &mut QueryBuilder<Postgres>, f: &AdminFilter) {
+    qb.push(" WHERE TRUE");
+    match f.status {
+        Some(s) => {
+            qb.push(" AND d.status = ").push_bind(s);
+        }
+        None => {
+            qb.push(" AND d.status <> 'delivered'");
+        } // default: everything still open
+    }
+    if let Some(r) = f.rider_id {
+        qb.push(" AND d.rider_id = ").push_bind(r);
+    }
+}
+
+pub async fn list_admin(
+    conn: &mut PgConnection,
+    f: &AdminFilter,
+    limit: i64,
+    offset: i64,
+) -> AppResult<(Vec<AdminDelivery>, i64)> {
+    let mut count = QueryBuilder::new("SELECT COUNT(*) FROM deliveries d");
+    push_admin_filter(&mut count, f);
+    let (total,): (i64,) = count.build_query_as().fetch_one(&mut *conn).await?;
+
+    let mut rows = QueryBuilder::new(
+        "SELECT d.id, d.order_id, o.order_number, d.status, o.customer_name, o.delivery_address,
+                o.total_cents, d.rider_id, u.full_name AS rider_name, d.assigned_at, d.created_at
+         FROM deliveries d
+         JOIN orders o ON o.id = d.order_id
+         LEFT JOIN users u ON u.id = d.rider_id",
+    );
+    push_admin_filter(&mut rows, f);
+    rows.push(" ORDER BY d.created_at, d.id LIMIT ")
+        .push_bind(limit)
+        .push(" OFFSET ")
+        .push_bind(offset); // oldest first: the longest-waiting parcel is on top
+    let items = rows
+        .build_query_as::<AdminDelivery>()
+        .fetch_all(&mut *conn)
+        .await?;
+    Ok((items, total))
 }

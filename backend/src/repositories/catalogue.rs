@@ -9,7 +9,7 @@ use crate::{
 use sqlx::{PgConnection, PgPool, Postgres, QueryBuilder};
 use uuid::Uuid;
 
-#[allow(clippy::too_many_arguments)] 
+#[allow(clippy::too_many_arguments)]
 pub async fn list_products(
     db: &PgPool,
     query: Option<&str>,

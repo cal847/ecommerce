@@ -1,6 +1,6 @@
 use crate::{
     error::AppResult,
-    models::order::{CheckoutLine, Order, OrderItem, OrderStatus, OrderView},
+    models::order::{CheckoutLine, Order, OrderItem, OrderStatus},
 };
 use sqlx::{PgConnection, PgExecutor, PgPool};
 use uuid::Uuid;
@@ -47,24 +47,24 @@ pub async fn list(
 }
 
 pub async fn find(conn: &mut PgConnection, id: Uuid) -> AppResult<Option<Order>> {
-    Ok(sqlx::query_as::<_, Order>("SELECT * FROM orders WHERE id = $1")
-        .bind(id)
-        .fetch_optional(&mut *conn)
-        .await?)
+    Ok(
+        sqlx::query_as::<_, Order>("SELECT * FROM orders WHERE id = $1")
+            .bind(id)
+            .fetch_optional(&mut *conn)
+            .await?,
+    )
 }
 
 pub async fn find_for_update(conn: &mut PgConnection, id: Uuid) -> AppResult<Option<Order>> {
-    Ok(sqlx::query_as::<_, Order>("SELECT * FROM orders WHERE id = $1 FOR UPDATE")
-        .bind(id)
-        .fetch_optional(&mut *conn)
-        .await?)
+    Ok(
+        sqlx::query_as::<_, Order>("SELECT * FROM orders WHERE id = $1 FOR UPDATE")
+            .bind(id)
+            .fetch_optional(&mut *conn)
+            .await?,
+    )
 }
 
-pub async fn set_status(
-    conn: &mut PgConnection,
-    id: Uuid,
-    status: OrderStatus,
-) -> AppResult<()> {
+pub async fn set_status(conn: &mut PgConnection, id: Uuid, status: OrderStatus) -> AppResult<()> {
     sqlx::query("UPDATE orders SET status = $2, updated_at = now() WHERE id = $1")
         .bind(id)
         .bind(status)
@@ -92,7 +92,6 @@ pub async fn claim(
     .fetch_optional(&mut *conn)
     .await?)
 }
-
 
 pub async fn checkout_id(
     conn: &mut PgConnection,
@@ -213,15 +212,24 @@ pub async fn insert_reservation(
 }
 
 pub async fn insert_order_history(
-    db: impl PgExecutor<'_>, order_id: Uuid, from: Option<OrderStatus>, to: OrderStatus,
-    changed_by: Option<Uuid>, note: Option<&str>,
+    db: impl PgExecutor<'_>,
+    order_id: Uuid,
+    from: Option<OrderStatus>,
+    to: OrderStatus,
+    changed_by: Option<Uuid>,
+    note: Option<&str>,
 ) -> AppResult<()> {
     sqlx::query(
         "INSERT INTO order_status_history (order_id, from_status, to_status, changed_by, note)
          VALUES ($1, $2, $3, $4, $5)",
     )
-    .bind(order_id).bind(from).bind(to).bind(changed_by).bind(note)
-    .execute(db).await?;
+    .bind(order_id)
+    .bind(from)
+    .bind(to)
+    .bind(changed_by)
+    .bind(note)
+    .execute(db)
+    .await?;
     Ok(())
 }
 
@@ -241,7 +249,13 @@ pub async fn record_placed(
     Ok(())
 }
 
-pub async fn load_view(conn: &mut PgConnection, id: Uuid) -> AppResult<OrderView> {
+pub struct OrderParts {
+    pub order: Order,
+    pub items: Vec<OrderItem>,
+    pub payment_expires_at: Option<chrono::DateTime<chrono::Utc>>,
+}
+
+pub async fn load_view(conn: &mut PgConnection, id: Uuid) -> AppResult<OrderParts> {
     let order = sqlx::query_as::<_, Order>("SELECT * FROM orders WHERE id = $1")
         .bind(id)
         .fetch_one(&mut *conn)
@@ -258,7 +272,7 @@ pub async fn load_view(conn: &mut PgConnection, id: Uuid) -> AppResult<OrderView
     .bind(id)
     .fetch_one(&mut *conn)
     .await?;
-    Ok(OrderView {
+    Ok(OrderParts {
         order,
         items,
         payment_expires_at,

@@ -18,9 +18,9 @@ use tower_http::{
 
 mod admin_catalogue;
 mod admin_deliveries;
+mod admin_orders;
 mod admin_payments;
 mod admin_users;
-mod admin_orders;
 mod auth;
 mod cart;
 mod catalogue;
@@ -135,6 +135,7 @@ pub fn app(state: AppState) -> Router {
         }
     });
     let orders = orders::router()
+        .merge(payments::router())
         .with_state(state.clone())
         .layer(GovernorLayer::new(orders_conf))
         .layer(SetResponseHeaderLayer::overriding(

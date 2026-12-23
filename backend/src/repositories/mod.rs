@@ -9,5 +9,6 @@ pub mod mpesa_account;
 pub mod orders;
 pub mod payments;
 pub mod reservations;
+pub mod riders;
 pub mod settings;
 pub mod users;

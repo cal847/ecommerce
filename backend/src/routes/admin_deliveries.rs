@@ -1,42 +1,66 @@
 use crate::{
-    auth::extractor::AdminUser, error::AppResult, models::delivery::RiderSummary, services,
+    auth::extractor::AdminUser,
+    error::AppResult,
+    models::{
+        delivery::{AdminDelivery, AssignRequest, RiderSummary},
+        payment::{Delivery, DeliveryStatus},
+    },
+    pagination::Page,
+    repositories::deliveries::AdminFilter,
+    services::deliveries,
     state::AppState,
 };
 use axum::{
     Json, Router,
-    extract::{Path, State},
+    extract::{Path, Query, State},
     routing::{get, post},
 };
 use serde::Deserialize;
-use serde_json::json;
 use uuid::Uuid;
 
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/riders", get(list_riders))
-        .route("/deliveries/{id}/assign", post(assign_rider))
+        .route("/deliveries", get(queue))
+        .route("/deliveries/{id}/assign", post(assign))
 }
 
 async fn list_riders(
-    State(state): State<AppState>,
-    _admin: AdminUser,
+    State(s): State<AppState>,
+    _a: AdminUser,
 ) -> AppResult<Json<Vec<RiderSummary>>> {
-    Ok(Json(services::deliveries::list_riders(&state).await?))
+    Ok(Json(deliveries::list_riders(&s.db).await?))
 }
 
 #[derive(Deserialize)]
-struct AssignRequest {
-    rider_id: Uuid,
+struct Params {
+    status: Option<DeliveryStatus>,
+    rider_id: Option<Uuid>,
+    page: Option<i64>,
+    per_page: Option<i64>,
 }
 
-async fn assign_rider(
-    State(state): State<AppState>,
-    AdminUser(admin): AdminUser,
+async fn queue(
+    State(s): State<AppState>,
+    _a: AdminUser,
+    Query(p): Query<Params>,
+) -> AppResult<Json<Page<AdminDelivery>>> {
+    let filter = AdminFilter {
+        status: p.status,
+        rider_id: p.rider_id,
+    };
+    Ok(Json(
+        deliveries::admin_queue(&s.db, filter, p.page, p.per_page).await?,
+    ))
+}
+
+async fn assign(
+    State(s): State<AppState>,
+    AdminUser(a): AdminUser,
     Path(id): Path<Uuid>,
     Json(req): Json<AssignRequest>,
-) -> AppResult<Json<serde_json::Value>> {
-    services::deliveries::assign(&state, &admin, id, req.rider_id).await?;
+) -> AppResult<Json<Delivery>> {
     Ok(Json(
-        json!({ "id": id, "status": "assigned", "rider_id": req.rider_id }),
+        deliveries::assign(&s.db, a.id, id, req.rider_id).await?,
     ))
 }
