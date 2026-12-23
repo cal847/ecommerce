@@ -1,14 +1,19 @@
 use crate::{
     auth::extractor::AdminUser,
     error::AppResult,
-    models::settings::{ShopSettings, UpdateSettings},
+    models::settings::{ShopSettings, PublicShopSettings, UpdateSettings},
     services::settings,
     state::AppState,
 };
 use axum::{Json, Router, extract::State, routing::get};
 
 /// Public: React reads this to show the minimum order and disable checkout early.
-pub async fn get_public(State(s): State<AppState>) -> AppResult<Json<ShopSettings>> {
+pub async fn get_public(State(s): State<AppState>) -> AppResult<Json<PublicShopSettings>> {
+    Ok(Json(settings::get_current(&s).await?))
+}
+
+//Admin: includes stock threshold
+pub async fn get_full(State(s): State<AppState>) -> AppResult<Json<ShopSettings>> {
     Ok(Json(settings::get_current(&s).await?))
 }
 

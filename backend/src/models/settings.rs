@@ -1,12 +1,22 @@
 use serde::{Deserialize, Serialize};
 
 #[derive(sqlx::FromRow, Serialize, Debug, Clone)]
+pub struct PublicShopSettings {
+    pub shop_name: String,
+    pub reservation_ttl_minutes: i32,
+    pub min_order_cents: i64,
+    pub delivery_fee_cents: i64,
+    pub free_delivery_threshold_cents: Option<i64>,
+}
+
+#[derive(sqlx::FromRow, Serialize, Debug, Clone)]
 pub struct ShopSettings {
     pub shop_name: String,
     pub reservation_ttl_minutes: i32,
     pub min_order_cents: i64,
     pub delivery_fee_cents: i64,
     pub free_delivery_threshold_cents: Option<i64>,
+    pub low_stock_threshold: i32,
 }
 
 #[derive(Deserialize)]
@@ -16,4 +26,5 @@ pub struct UpdateSettings {
     pub min_order_cents: Option<i64>,
     pub delivery_fee_cents: Option<i64>,
     pub free_delivery_threshold_cents: Option<i64>,
+    pub low_stock_threshold: Option<i32>,
 }

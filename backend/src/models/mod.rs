@@ -1,5 +1,5 @@
 #![allow(dead_code)]
-
+pub mod analytics;
 pub mod cart;
 pub mod catalogue;
 pub mod delivery;
