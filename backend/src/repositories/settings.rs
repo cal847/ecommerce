@@ -30,7 +30,7 @@ pub async fn update(
                 WHEN $5::bigint IS NULL THEN free_delivery_threshold_cents
                 WHEN $5 = 0 THEN NULL
                 ELSE $5 END,
-            low_stock_threshold = COALESCE($6, low_stock_threshold),
+            low_stock_threshold = COALESCE($6, low_stock_threshold)
          RETURNING {COLS}"
     )))
     .bind(name)
