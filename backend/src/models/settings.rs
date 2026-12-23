@@ -28,3 +28,15 @@ pub struct UpdateSettings {
     pub free_delivery_threshold_cents: Option<i64>,
     pub low_stock_threshold: Option<i32>,
 }
+
+impl From<ShopSettings> for PublicShopSettings {
+    fn from(s: ShopSettings) -> Self {
+        Self {
+            shop_name: s.shop_name,
+            reservation_ttl_minutes: s.reservation_ttl_minutes,
+            min_order_cents: s.min_order_cents,
+            delivery_fee_cents: s.delivery_fee_cents,
+            free_delivery_threshold_cents: s.free_delivery_threshold_cents,
+        }
+    }
+}

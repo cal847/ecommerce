@@ -1,7 +1,7 @@
+use crate::{models::order::OrderStatus, pagination::Page};
 use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
-use crate::{models::order::OrderStatus, pagination::Page};
 
 #[derive(Deserialize, Serialize, Debug, Clone, Copy, PartialEq, Eq, Default)]
 #[serde(rename_all = "snake_case")]

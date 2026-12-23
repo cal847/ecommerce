@@ -1,6 +1,6 @@
+use crate::{error::AppResult, models::delivery::RiderSummary};
 use sqlx::PgExecutor;
 use uuid::Uuid;
-use crate::{error::AppResult, models::delivery::RiderSummary};
 
 pub async fn list_active_with_workload(db: impl PgExecutor<'_>) -> AppResult<Vec<RiderSummary>> {
     Ok(sqlx::query_as(
@@ -14,6 +14,10 @@ pub async fn list_active_with_workload(db: impl PgExecutor<'_>) -> AppResult<Vec
 }
 
 pub async fn is_active_rider(db: impl PgExecutor<'_>, id: Uuid) -> AppResult<bool> {
-    Ok(sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM users WHERE id = $1 AND role = 'rider' AND is_active)")
-        .bind(id).fetch_one(db).await?)
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM users WHERE id = $1 AND role = 'rider' AND is_active)",
+    )
+    .bind(id)
+    .fetch_one(db)
+    .await?)
 }

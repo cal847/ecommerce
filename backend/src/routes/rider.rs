@@ -46,5 +46,7 @@ async fn update_status(
     Path(id): Path<Uuid>,
     Json(req): Json<RiderStatusUpdate>,
 ) -> AppResult<Json<RiderUpdateResult>> {
-    Ok(Json(deliveries::update_for_rider(&s.db, r.id, id, req).await?))
+    Ok(Json(
+        deliveries::update_for_rider(&s.db, r.id, id, req).await?,
+    ))
 }

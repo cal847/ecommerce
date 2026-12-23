@@ -61,6 +61,7 @@ pub async fn update(db: &PgPool, admin: Uuid, req: UpdateSettings) -> AppResult<
         req.reservation_ttl_minutes,
         req.min_order_cents,
         req.delivery_fee_cents,
+        req.low_stock_threshold,
         req.free_delivery_threshold_cents,
     )
     .await?;
@@ -87,6 +88,7 @@ mod tests {
             min_order_cents: 0,
             delivery_fee_cents: fee,
             free_delivery_threshold_cents: threshold,
+            low_stock_threshold: 5,
         }
     }
 
