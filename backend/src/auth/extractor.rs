@@ -8,6 +8,7 @@ use uuid::Uuid;
 #[derive(Debug, Clone)]
 pub struct AuthUser {
     pub id: Uuid,
+    pub session_id: Uuid,
     pub role: UserRole,
 }
 
@@ -25,8 +26,12 @@ impl FromRequestParts<AppState> for AuthUser {
             .and_then(|v| v.strip_prefix("Bearer "))
             .ok_or(AppError::Unauthorized)?;
         let claims = jwt::decode_access(&state.config.jwt_secret, token)?;
+        if !repositories::auth::is_session_active(&state.db, claims.sub, claims.sid).await? {
+            return Err(AppError::Unauthorized);
+        }
         Ok(AuthUser {
             id: claims.sub,
+            session_id: claims.sid,
             role: claims.role,
         })
     }

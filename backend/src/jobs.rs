@@ -1,3 +1,4 @@
+use crate::repositories::auth;
 use crate::services::{cart, mpesa_client::MpesaGateway, orders, payments};
 use sqlx::PgPool;
 use std::sync::Arc;
@@ -41,6 +42,21 @@ pub fn spawn_payment_reconciliation(db: PgPool, gateway: Arc<dyn MpesaGateway>) 
             tick.tick().await;
             if let Err(e) = payments::reconcile(&db, gateway.as_ref()).await {
                 tracing::error!(error = ?e, "payment reconciliation failed");
+            }
+        }
+    });
+}
+
+/// Hourly: remove old authentication and one-time-token records.
+pub fn spawn_auth_token_cleanup(db: PgPool) {
+    tokio::spawn(async move {
+        let mut tick = tokio::time::interval(Duration::from_secs(3600));
+        loop {
+            tick.tick().await;
+            match auth::cleanup_auth_tokens(&db).await {
+                Ok(0) => {}
+                Ok(n) => tracing::info!(deleted = n, "expired authentication tokens removed"),
+                Err(e) => tracing::error!(error = ?e, "authentication token cleanup failed"),
             }
         }
     });

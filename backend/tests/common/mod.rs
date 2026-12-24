@@ -8,7 +8,7 @@ use axum::{
 };
 use backend::{
     auth::{google::GoogleKeys, jwt},
-    config::{Config, MpesaConfig, MpesaEnv},
+    config::{Config, EmailConfig, MpesaConfig, MpesaEnv},
     models::users::UserRole,
     services::mpesa_client::{
         GatewayError, MpesaGateway, QueryResult, StkPushAccepted, StkPushRequest, StkQueryRequest,
@@ -37,7 +37,17 @@ pub async fn user_with_token(pool: &PgPool, role: UserRole) -> (Uuid, String) {
             .fetch_one(pool)
             .await
             .unwrap();
-    (id, jwt::issue_access(SECRET, id, role, 900).unwrap())
+    let session_id = Uuid::new_v4();
+    sqlx::query("INSERT INTO auth_sessions (id, user_id) VALUES ($1, $2)")
+        .bind(session_id)
+        .bind(id)
+        .execute(pool)
+        .await
+        .unwrap();
+    (
+        id,
+        jwt::issue_access(SECRET, id, session_id, role, 900).unwrap(),
+    )
 }
 
 pub async fn user_token(pool: &PgPool, role: UserRole) -> String {
@@ -96,6 +106,13 @@ pub fn state_with(pool: PgPool, gateway: Arc<dyn MpesaGateway>) -> AppState {
         access_ttl_secs: 900,
         cors_origins: vec![],
         mpesa: mpesa_cfg(),
+        email: EmailConfig {
+            api_key: "test".into(),
+            api_url: "http://127.0.0.1:1".into(),
+            sender_email: "test@example.test".into(),
+            sender_name: "Test".into(),
+            app_base_url: "http://localhost:5173".into(),
+        },
     };
     AppState {
         db: pool,

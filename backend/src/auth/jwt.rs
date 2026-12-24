@@ -9,6 +9,7 @@ use uuid::Uuid;
 #[derive(Serialize, Deserialize, Debug)]
 pub struct Claims {
     pub sub: Uuid,
+    pub sid: Uuid,
     pub role: UserRole,
     pub iat: i64,
     pub exp: i64,
@@ -17,12 +18,14 @@ pub struct Claims {
 pub fn issue_access(
     secret: &str,
     user_id: Uuid,
+    session_id: Uuid,
     role: UserRole,
     ttl_secs: i64,
 ) -> AppResult<String> {
     let now = chrono::Utc::now().timestamp();
     let claims = Claims {
         sub: user_id,
+        sid: session_id,
         role,
         iat: now,
         exp: now + ttl_secs,
