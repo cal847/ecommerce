@@ -54,23 +54,29 @@ pub async fn create_session(
     Ok(())
 }
 
+#[derive(sqlx::FromRow)]
+struct RefreshRow {
+    user_id: Uuid,
+    session_id: Uuid,
+    token_revoked_at: Option<DateTime<Utc>>,
+    expires_at: DateTime<Utc>,
+    session_revoked_at: Option<DateTime<Utc>>,
+    is_active: bool,
+    role: UserRole,
+}
+
 pub async fn rotate_refresh_token(
     db: &PgPool,
     hash: &str,
     replacement_hash: &str,
 ) -> AppResult<Rotation> {
     let mut tx = db.begin().await?;
-    let row: Option<(
-        Uuid,
-        Uuid,
-        Option<DateTime<Utc>>,
-        DateTime<Utc>,
-        Option<DateTime<Utc>>,
-        bool,
-        UserRole,
-    )> = sqlx::query_as(
-        "SELECT rt.user_id, rt.session_id, rt.revoked_at, rt.expires_at,
-                s.revoked_at, u.is_active, u.role
+    let row: Option<RefreshRow> = sqlx::query_as(
+        "SELECT rt.user_id, rt.session_id,
+                rt.revoked_at AS token_revoked_at,
+                rt.expires_at,
+                s.revoked_at AS session_revoked_at,
+                u.is_active, u.role
          FROM refresh_tokens rt
          JOIN auth_sessions s ON s.id = rt.session_id
          JOIN users u ON u.id = rt.user_id
@@ -81,18 +87,18 @@ pub async fn rotate_refresh_token(
     .fetch_optional(&mut *tx)
     .await?;
 
-    let Some((user_id, session_id, token_revoked, expires_at, session_revoked, active, role)) = row
+    let Some(RefreshRow{user_id, session_id, token_revoked_at, expires_at, session_revoked_at, is_active, role}) = row
     else {
         tx.commit().await?;
         return Ok(Rotation::Invalid);
     };
 
-    if session_revoked.is_some() || !active {
+    if session_revoked_at.is_some() || !is_active {
         tx.commit().await?;
         return Ok(Rotation::Invalid);
     }
 
-    if token_revoked.is_some() {
+    if token_revoked_at.is_some() {
         sqlx::query(
             "UPDATE auth_sessions SET revoked_at = COALESCE(revoked_at, now()) WHERE id = $1",
         )

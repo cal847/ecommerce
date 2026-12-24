@@ -1,8 +1,8 @@
 mod common;
 
 use axum::{
-    body::Body,
-    http::{Request, StatusCode},
+    // body::Body,
+    http::StatusCode,
 };
 use backend::{
     auth::{jwt, password, tokens},
@@ -18,7 +18,7 @@ use tokio::{
     net::TcpListener,
     sync::oneshot,
 };
-use tower::ServiceExt;
+// use tower::ServiceExt;
 use uuid::Uuid;
 
 async fn user_session(pool: &PgPool) -> (Uuid, Uuid, String, String) {

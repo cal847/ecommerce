@@ -275,7 +275,7 @@ pub async fn change_password(
         .await?
         .ok_or(AppError::Unauthorized)?;
     let current_hash = user.password_hash.clone().ok_or(AppError::Unauthorized)?;
-    if !password::verify(current_password, current_hash).await? {
+    if !password::verify(current_password, current_hash.clone()).await? {
         return Err(AppError::Unauthorized);
     }
     let new_hash = password::hash(new_password).await?;
