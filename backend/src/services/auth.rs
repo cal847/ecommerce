@@ -149,7 +149,7 @@ pub async fn logout(state: &AppState, raw_token: &str) -> AppResult<()> {
 pub async fn me(state: &AppState, user_id: Uuid) -> AppResult<User> {
     repositories::auth::find_user(&state.db, user_id)
         .await?
-        .ok_or_else(|| AppError::NotFound("User not found"))
+        .ok_or_else(|| AppError::NotFound("User"))
 }
 
 pub async fn google_login(

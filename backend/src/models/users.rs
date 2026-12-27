@@ -52,7 +52,7 @@ pub struct UpdateUserRequest {
     pub phone: Option<String>,
     pub email: Option<String>,
     pub full_name: Option<String>,
-    pub role: Option<UserRole>,
+    // pub role: Option<UserRole>,
 }
 
 #[derive(Deserialize, Debug)]
