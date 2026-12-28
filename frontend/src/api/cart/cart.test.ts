@@ -109,7 +109,7 @@ describe("checkout helpers", () => {
   it("explains why checkout is blocked", () => {
     expect(checkoutBlocker(view(), settings)).toMatch(/empty/);
     expect(checkoutBlocker(view({ items: [line({ purchasable: false })], subtotal_cents: 0 }), settings)).toMatch(/attention/);
-    expect(checkoutBlocker(view({ items: [line()], subtotal_cents: 5_000 }), settings)).toMatch(/minimum order is KES 100/);
+    expect(checkoutBlocker(view({ items: [line()], subtotal_cents: 5_000 }), settings)).toMatch("The minimum order is Ksh 100.");
     expect(checkoutBlocker(view({ items: [line()], subtotal_cents: 12_000 }), settings)).toBeNull();
   });
 });
