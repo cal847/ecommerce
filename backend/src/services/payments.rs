@@ -1,6 +1,4 @@
 //! Payments: initiate an STK push, settle callbacks and query results, reconcile stuck payments.
-//! No HTTP types. Daraja is reached only through `MpesaGateway`.
-
 use crate::{
     audit,
     error::{AppError, AppResult},
@@ -31,7 +29,7 @@ const PHONE_LIMIT: i64 = 5; // prompts per payer phone per window
 const PHONE_WINDOW_MINUTES: i32 = 30;
 const HOLD_SECS: f64 = 120.0; // stock stays held at least this long while a prompt is in flight
 const RECONCILE_AFTER_SECS: f64 = 45.0;
-const GIVE_UP_AFTER_SECS: f64 = 600.0;
+const GIVE_UP_AFTER_SECS: f64 = 180.0;
 
 // ======================= pure logic =======================
 
