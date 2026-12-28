@@ -5,8 +5,8 @@ use sqlx::postgres::PgPoolOptions;
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
-    dotenvy::dotenv().ok();
-
+    dotenvy::dotenv().expect("Failed to load .env file");
+    
     // Logging
     let filter = tracing_subscriber::EnvFilter::try_from_default_env()
         .unwrap_or_else(|_| "backend=info,audit=info,tower_http=info".into());
