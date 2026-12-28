@@ -36,7 +36,6 @@ pub struct CartLine {
     pub product_name: String,
     pub product_slug: String,
     pub variant_name: String,
-    pub sku: String,
     pub unit_price_cents: i64,
     pub quantity: i32,
     pub line_total_cents: i64,
