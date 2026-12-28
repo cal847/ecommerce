@@ -1,7 +1,7 @@
 import { api } from "./client";
-import { ApiError } from "./errors";
+import { ApiError } from "../errors";
 import { tokenStore, type TokenPair } from "./tokens";
-import type { IsoDate, Ok, Uuid } from "./types";
+import type { IsoDate, Ok, Uuid } from "../types";
 
 export type UserRole = "customer" | "admin" | "rider";
 

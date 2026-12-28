@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { login, logout, restoreSession, verifyEmail } from "./auth";
 import { tokenStore } from "./tokens";
-import { json, pair, resetAuthState, stubFetch, unauthorized } from "./test-utils";
+import { json, pair, resetAuthState, stubFetch, unauthorized } from "../test-utils";
 
 beforeEach(resetAuthState);
 afterEach(() => vi.unstubAllGlobals());

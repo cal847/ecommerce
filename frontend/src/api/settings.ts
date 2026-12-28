@@ -1,4 +1,4 @@
-import { api } from "./client";
+import { api } from "./auth/client";
 import type { Cents } from "./types";
 
 /** Public shop rules. The backend enforces all of them again at checkout. */

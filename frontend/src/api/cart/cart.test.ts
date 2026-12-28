@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { addItem, checkoutBlocker, getCart, lineProblem, mergeGuestCart, setQuantity, type CartLine, type CartView } from "./cart";
 import { cartToken } from "./cartToken";
-import type { ShopSettings } from "./settings";
-import { bearer, json, pair, resetAuthState, stubFetch } from "./test-utils";
-import { tokenStore } from "./tokens";
+import type { ShopSettings } from "../settings";
+import { bearer, json, pair, resetAuthState, stubFetch } from "../test-utils";
+import { tokenStore } from "../auth/tokens";
 
 beforeEach(resetAuthState);
 afterEach(() => vi.unstubAllGlobals());

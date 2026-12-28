@@ -1,5 +1,5 @@
 import { vi } from "vitest";
-import { tokenStore } from "./tokens";
+import { tokenStore } from "./auth/tokens";
 
 export const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });

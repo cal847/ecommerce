@@ -1,10 +1,10 @@
-import { formatKsh } from "../lib/money";
+import { formatKsh } from "../../lib/money";
 import { cartToken } from "./cartToken";
-import { MAX_QTY_PER_LINE } from "./catalogue";
-import { api } from "./client";
-import { ApiError } from "./errors";
-import { meetsMinimum, type ShopSettings } from "./settings";
-import type { Cents, Uuid } from "./types";
+import { MAX_QTY_PER_LINE } from "../catalogue/catalogue";
+import { api } from "../auth/client";
+import { ApiError } from "../errors";
+import { meetsMinimum, type ShopSettings } from "../settings";
+import type { Cents, Uuid } from "../types";
 
 export const MAX_CART_LINES = 50;
 
