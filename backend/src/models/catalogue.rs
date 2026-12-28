@@ -69,7 +69,6 @@ pub struct ProductSummary {
 #[derive(sqlx::FromRow, Serialize, Debug)]
 pub struct PublicVariant {
     pub id: Uuid,
-    pub sku: String,
     pub name: String,
     pub price_cents: i64,
     pub available: i32,
