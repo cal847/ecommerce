@@ -70,7 +70,15 @@ pub async fn set_active(
 
 pub async fn revoke_refresh_tokens(conn: &mut PgConnection, user_id: Uuid) -> AppResult<()> {
     sqlx::query(
-        "UPDATE refresh_tokens SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL",
+        "UPDATE auth_sessions SET revoked_at = COALESCE(revoked_at, now())
+         WHERE user_id = $1 AND revoked_at IS NULL",
+    )
+    .bind(user_id)
+    .execute(&mut *conn)
+    .await?;
+    sqlx::query(
+        "UPDATE refresh_tokens SET revoked_at = COALESCE(revoked_at, now())
+         WHERE user_id = $1 AND revoked_at IS NULL",
     )
     .bind(user_id)
     .execute(&mut *conn)

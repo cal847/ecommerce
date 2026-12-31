@@ -9,6 +9,16 @@ pub struct Config {
     pub access_ttl_secs: i64,
     pub cors_origins: Vec<String>,
     pub mpesa: MpesaConfig,
+    pub email: EmailConfig,
+}
+
+#[derive(Clone)]
+pub struct EmailConfig {
+    pub api_key: String,
+    pub api_url: String,
+    pub sender_email: String,
+    pub sender_name: String,
+    pub app_base_url: String,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -72,6 +82,13 @@ impl Config {
             jwt_secret.len() >= 32,
             "JWT_SECRET must be at least 32 chars"
         );
+        let provider = std::env::var("EMAIL_PROVIDER").unwrap_or_else(|_| "brevo".into());
+        anyhow::ensure!(provider == "brevo", "EMAIL_PROVIDER must be 'brevo'");
+        let app_base_url = required("APP_BASE_URL")?;
+        anyhow::ensure!(
+            app_base_url.starts_with("https://") || app_base_url.starts_with("http://localhost"),
+            "APP_BASE_URL must use https (http://localhost is allowed for development)"
+        );
         Ok(Self {
             database_url: std::env::var("DATABASE_URL")?,
             port: std::env::var("PORT")
@@ -87,6 +104,14 @@ impl Config {
             google_client_id: std::env::var("GOOGLE_CLIENT_ID").unwrap_or_default(),
             access_ttl_secs: 15 * 60,
             mpesa: MpesaConfig::from_env()?,
+            email: EmailConfig {
+                api_key: required("BREVO_API_KEY")?,
+                api_url: std::env::var("BREVO_API_URL")
+                    .unwrap_or_else(|_| "https://api.brevo.com/v3/smtp/email".into()),
+                sender_email: required("BREVO_SENDER_EMAIL")?,
+                sender_name: required("BREVO_SENDER_NAME")?,
+                app_base_url: app_base_url.trim_end_matches('/').to_string(),
+            },
         })
     }
 }

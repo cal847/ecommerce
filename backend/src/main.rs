@@ -38,6 +38,7 @@ async fn main() -> anyhow::Result<()> {
     backend::jobs::spawn_cart_cleanup(state.db.clone());
     backend::jobs::spawn_order_expiry(state.db.clone());
     backend::jobs::spawn_payment_reconciliation(state.db.clone(), state.mpesa.clone());
+    backend::jobs::spawn_auth_token_cleanup(state.db.clone());
 
     let app = routes::app(state);
 
