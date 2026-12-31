@@ -28,6 +28,7 @@ pub struct User {
     pub full_name: Option<String>,
     pub role: UserRole,
     pub is_active: bool,
+    pub email_verified_at: Option<DateTime<Utc>>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -51,7 +52,7 @@ pub struct UpdateUserRequest {
     pub phone: Option<String>,
     pub email: Option<String>,
     pub full_name: Option<String>,
-    pub role: Option<UserRole>,
+    // pub role: Option<UserRole>,
 }
 
 #[derive(Deserialize, Debug)]

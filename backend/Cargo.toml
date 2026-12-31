@@ -40,3 +40,6 @@ tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter", "json"] }
 uuid = { version = "1.29.3", features = ["v4", "serde"] }
 http-body-util = "0.1.5"
+async-trait = "0.1.92"
+subtle = "2.6.1"
+base64 = "0.23.1"

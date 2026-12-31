@@ -1,3 +1,4 @@
+use crate::models::delivery::DeliveryTracking;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -81,6 +82,28 @@ pub struct CheckoutRequest {
     pub customer_phone: String,
     pub delivery_address: String,
     pub delivery_notes: Option<String>,
+}
+
+/// What customers and admins see: the order, its lines, and when the payment window closes.
+#[derive(Serialize, Debug)]
+pub struct OrderView {
+    #[serde(flatten)]
+    pub order: Order,
+    pub items: Vec<OrderItem>,
+    pub payment_expires_at: Option<DateTime<Utc>>,
+    pub delivery: Option<DeliveryTracking>,
+}
+
+#[derive(sqlx::FromRow)]
+pub struct CheckoutLine {
+    pub variant_id: Uuid,
+    pub quantity: i32,
+    pub price_cents: i64,
+    pub sku: String,
+    pub variant_name: String,
+    pub product_name: String,
+    pub sellable: bool,
+    pub on_hand: i32,
 }
 
 #[cfg(test)]

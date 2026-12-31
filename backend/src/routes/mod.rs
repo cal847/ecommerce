@@ -16,14 +16,21 @@ use tower_http::{
     trace::TraceLayer,
 };
 
+mod admin_analytics;
 mod admin_catalogue;
-mod auth;
-mod health;
-// mod admin_deliveries;
+mod admin_deliveries;
+mod admin_orders;
+mod admin_payments;
 mod admin_users;
-mod catalogue;
-mod rider;
+mod auth;
 mod cart;
+mod catalogue;
+mod health;
+mod mpesa;
+mod orders;
+mod payments;
+mod rider;
+mod settings;
 
 // async fn admin_ping(_admin: AdminUser) -> &'static str {
 //     "hello admin"
@@ -31,7 +38,14 @@ mod cart;
 
 /// Everything except /auth. Shared by tests and production.
 fn core(state: &AppState) -> Router {
-    let admin = admin_users::router().merge(admin_catalogue::router());
+    let admin = admin_users::router()
+        .merge(admin_catalogue::router())
+        .merge(admin_deliveries::router())
+        .merge(settings::admin_router())
+        .merge(admin_orders::router())
+        .merge(admin_payments::router())
+        .merge(admin_analytics::router());
+
     Router::new()
         .route("/health", get(health::health))
         .route("/products", get(catalogue::list_products))
@@ -39,6 +53,8 @@ fn core(state: &AppState) -> Router {
         .route("/categories", get(catalogue::list_categories))
         .nest("/rider", rider::router())
         .nest("/admin", admin)
+        .route("/settings", get(settings::get_public))
+        .merge(mpesa::router())
         .with_state(state.clone())
 }
 
@@ -46,7 +62,13 @@ fn core(state: &AppState) -> Router {
 pub fn router(state: AppState) -> Router {
     let auth = auth::router().with_state(state.clone());
     let cart = cart::router().with_state(state.clone());
-    core(&state).nest("/auth", auth).nest("/cart", cart)
+    let orders = orders::router()
+        .merge(payments::router())
+        .with_state(state.clone());
+    core(&state)
+        .nest("/auth", auth)
+        .nest("/cart", cart)
+        .merge(orders)
 }
 
 /// Production app: routes plus rate limits, CORS, tracing, timeouts, headers.
@@ -100,7 +122,36 @@ pub fn app(state: AppState) -> Router {
             HeaderValue::from_static("no-store"),
         ));
 
-    with_middleware(core(&state).nest("/auth", auth).nest("/cart", cart), &config)
+    let orders_conf = Arc::new(
+        GovernorConfigBuilder::default()
+            .per_second(3)
+            .burst_size(10)
+            .finish()
+            .expect("valid governor config"),
+    );
+    let limiter = orders_conf.limiter().clone();
+    tokio::spawn(async move {
+        loop {
+            tokio::time::sleep(Duration::from_secs(60)).await;
+            limiter.retain_recent();
+        }
+    });
+    let orders = orders::router()
+        .merge(payments::router())
+        .with_state(state.clone())
+        .layer(GovernorLayer::new(orders_conf))
+        .layer(SetResponseHeaderLayer::overriding(
+            header::CACHE_CONTROL,
+            HeaderValue::from_static("no-store"),
+        ));
+
+    with_middleware(
+        core(&state)
+            .nest("/auth", auth)
+            .nest("/cart", cart)
+            .merge(orders),
+        &config,
+    )
 }
 
 /// Everything that is not business logic: rate limits, CORS, tracing, timeouts, headers.
@@ -149,8 +200,14 @@ fn with_middleware(router: Router, config: &crate::config::Config) -> Router {
                         .get("x-request-id")
                         .and_then(|v| v.to_str().ok())
                         .unwrap_or("-");
+                    let path = req.uri().path();
+                    let path = if path.starts_with("/payments/callback/") {
+                        "/payments/callback/***"
+                    } else {
+                        path
+                    };
                     tracing::info_span!("http",
-                        method = %req.method(), path = %req.uri().path(), request_id = %id)
+                        method = %req.method(), path = %path, request_id = %id)
                 }),
             )
             .layer(PropagateRequestIdLayer::new(request_id))

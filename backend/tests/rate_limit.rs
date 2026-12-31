@@ -19,7 +19,7 @@ async fn auth_is_rate_limited_per_ip(pool: PgPool) {
             .header("content-type", "application/json")
             // "abc" is not a valid phone or email, so login fails fast with 401 (no argon2 work).
             .body(Body::from(
-                r#"{"identifier":"abc","password":"whatever12"}"#,
+                r#"{"identifier":"nobody@example.com","password":"whatever12"}"#,
             ))
             .unwrap();
         req.extensions_mut().insert(ConnectInfo(addr));
@@ -27,7 +27,9 @@ async fn auth_is_rate_limited_per_ip(pool: PgPool) {
     }
 
     assert!(
-        statuses[..5].iter().all(|s| *s == StatusCode::UNAUTHORIZED),
+        statuses[..5]
+            .iter()
+            .all(|s| *s == StatusCode::UNPROCESSABLE_ENTITY),
         "{statuses:?}"
     );
     assert_eq!(statuses[5], StatusCode::TOO_MANY_REQUESTS, "{statuses:?}");
@@ -44,6 +46,6 @@ async fn auth_is_rate_limited_per_ip(pool: PgPool) {
     ));
     assert_eq!(
         app.oneshot(req).await.unwrap().status(),
-        StatusCode::UNAUTHORIZED
+        StatusCode::UNPROCESSABLE_ENTITY
     );
 }

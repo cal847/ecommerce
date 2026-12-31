@@ -1,1 +1,15 @@
+pub mod admin_catalogue;
+pub mod admin_users;
+pub mod analytics;
+pub mod auth;
 pub mod cart;
+pub mod catalogue;
+pub mod checkout;
+pub mod deliveries;
+pub mod health;
+pub mod mpesa_account;
+pub mod mpesa_client;
+pub mod order_admin;
+pub mod orders;
+pub mod payments;
+pub mod settings;
