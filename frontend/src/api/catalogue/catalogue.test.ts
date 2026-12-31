@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildCategoryTree, getProduct, listProducts, maxOrderable, type Category } from "./catalogue";
-import { deliveryFeeFor, meetsMinimum, shortfallCents, toFreeDeliveryCents, type ShopSettings } from "./settings";
-import { json, stubFetch } from "./test-utils";
+import { deliveryFeeFor, meetsMinimum, shortfallCents, toFreeDeliveryCents, type ShopSettings } from "../settings";
+import { json, stubFetch } from "../test-utils";
 
 afterEach(() => vi.unstubAllGlobals());
 

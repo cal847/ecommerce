@@ -1,5 +1,6 @@
 import { vi } from "vitest";
-import { tokenStore } from "./tokens";
+import { tokenStore } from "./auth/tokens";
+import { guestOrders } from "./orders/guestOrders";
 
 export const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
@@ -20,4 +21,6 @@ export const isRefresh = (url: string) => url.endsWith("/auth/refresh");
 export function resetAuthState() {
   localStorage.clear();
   tokenStore.clear();
+  guestOrders.clear();
+  sessionStorage.clear();
 }

@@ -1,7 +1,8 @@
 import { api } from "./client";
-import { ApiError } from "./errors";
+import { ApiError } from "../errors";
 import { tokenStore, type TokenPair } from "./tokens";
-import type { IsoDate, Ok, Uuid } from "./types";
+import type { IsoDate, Ok, Uuid } from "../types";
+import { guestOrders } from "../orders/guestOrders";
 
 export type UserRole = "customer" | "admin" | "rider";
 
@@ -73,7 +74,8 @@ export async function googleLogin(idToken: string): Promise<User> {
 
 export async function logout(): Promise<void> {
   const refreshToken = tokenStore.getRefresh();
-  tokenStore.clear(); // sign out locally first: it must work even when the server can't be reached
+  tokenStore.clear(); 
+  guestOrders.clear();
   if (!refreshToken) return;
   try {
     await api.post("/auth/logout", { refresh_token: refreshToken }, { auth: false });
@@ -125,7 +127,11 @@ export const listSessions = () => api.get<Session[]>("/auth/sessions");
 
 export async function revokeSession(session: Pick<Session, "id" | "current">): Promise<void> {
   await api.delete<Ok>(`/auth/sessions/${session.id}`);
-  if (session.current) tokenStore.clear(); // revoking this device is the same as signing out
+  if (session.current) {
+    tokenStore.clear(); 
+    guestOrders.clear();
+  }
+
 }
 
 export const revokeOtherSessions = () => api.post<Ok>("/auth/sessions/revoke-others");

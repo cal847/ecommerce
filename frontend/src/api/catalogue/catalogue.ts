@@ -1,5 +1,5 @@
-import { api } from "./client";
-import type { Cents, IsoDate, Page, Uuid } from "./types";
+import { api } from "../auth/client";
+import type { Cents, IsoDate, Page, Uuid } from "../types";
 
 export type ProductSort = "newest" | "price_asc" | "price_desc" | "name";
 
