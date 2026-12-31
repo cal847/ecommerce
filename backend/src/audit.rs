@@ -17,17 +17,7 @@ where
         Some((t, id)) => (Some(t.to_string()), Some(id)),
         None => (None, None),
     };
-    sqlx::query(
-        "INSERT INTO audit_log (actor_id, action, entity_type, entity_id, metadata)
-         VALUES ($1, $2, $3, $4, $5)",
-    )
-    .bind(actor)
-    .bind(action)
-    .bind(etype)
-    .bind(eid)
-    .bind(metadata)
-    .execute(db)
-    .await?;
+    crate::repositories::audit::insert(db, actor, action, etype, eid, metadata).await?;
     tracing::info!(target: "audit", action, actor = ?actor, "audit event");
     Ok(())
 }

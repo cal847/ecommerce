@@ -1,14 +1,4 @@
- use backend::{
-    audit,
-    auth,
-    config,
-    error,
-    models,
-    normalize_phone_no,
-    pagination,
-    routes,
-    state
-};
+use backend::{auth, config, routes, services, state};
 
 use sqlx::postgres::PgPoolOptions;
 // use tower_http::{compression::CompressionLayer, trace::TraceLayer};
@@ -36,12 +26,19 @@ async fn main() -> anyhow::Result<()> {
         .await?;
     sqlx::migrate!().run(&db).await?;
 
+    let mpesa = services::mpesa_client::DarajaClient::new(cfg.mpesa.clone());
+
     let state = state::AppState {
         db,
         config: std::sync::Arc::new(cfg),
         google: std::sync::Arc::new(auth::google::GoogleKeys::new()),
+        mpesa: std::sync::Arc::new(mpesa),
     };
-    // let config = state.config.clone();
+
+    backend::jobs::spawn_cart_cleanup(state.db.clone());
+    backend::jobs::spawn_order_expiry(state.db.clone());
+    backend::jobs::spawn_payment_reconciliation(state.db.clone(), state.mpesa.clone());
+
     let app = routes::app(state);
 
     let listener = tokio::net::TcpListener::bind(("0.0.0.0", port)).await?;

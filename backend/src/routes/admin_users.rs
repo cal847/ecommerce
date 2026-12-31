@@ -1,10 +1,9 @@
 use crate::{
-    audit,
     auth::extractor::AdminUser,
-    error::{AppError, AppResult},
+    error::AppResult,
     models::users::{User, UserRole},
-    normalize_phone_no,
-    pagination::{Page, clamp, like_pattern},
+    pagination::Page,
+    services,
     state::AppState,
 };
 use axum::{
@@ -13,7 +12,6 @@ use axum::{
     routing::{get, patch},
 };
 use serde::Deserialize;
-use serde_json::json;
 use uuid::Uuid;
 
 pub fn router() -> Router<AppState> {
@@ -35,44 +33,9 @@ async fn list_users(
     _admin: AdminUser,
     Query(p): Query<UserListParams>,
 ) -> AppResult<Json<Page<User>>> {
-    let (page, per_page) = clamp(p.page, p.per_page);
-    let q =
-        p.q.as_deref()
-            .map(str::trim)
-            .filter(|q| !q.is_empty())
-            .map(|q| &q[..q.len().min(100)]);
-    // Admins type 0712...; the DB stores 254712...
-    let text = q.map(like_pattern);
-    let phone_q =
-        q.map(|q| like_pattern(&normalize_phone_no::normalize(q).unwrap_or_else(|| q.to_string())));
-
-    const FILTER: &str =
-        "($1::text IS NULL OR full_name ILIKE $1 OR email ILIKE $1 OR phone LIKE $2)";
-
-    let (total,): (i64,) = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "SELECT COUNT(*) FROM users WHERE {FILTER}"
-    )))
-    .bind(&text)
-    .bind(&phone_q)
-    .fetch_one(&state.db)
-    .await?;
-
-    let items = sqlx::query_as::<_, User>(sqlx::AssertSqlSafe(format!(
-        "SELECT * FROM users WHERE {FILTER} ORDER BY created_at DESC LIMIT $3 OFFSET $4"
-    )))
-    .bind(&text)
-    .bind(&phone_q)
-    .bind(per_page)
-    .bind((page - 1) * per_page)
-    .fetch_all(&state.db)
-    .await?;
-
-    Ok(Json(Page {
-        items,
-        page,
-        per_page,
-        total,
-    }))
+    Ok(Json(
+        services::admin_users::list(&state, p.q, p.page, p.per_page).await?,
+    ))
 }
 
 #[derive(Deserialize)]
@@ -86,50 +49,9 @@ async fn set_role(
     Path(id): Path<Uuid>,
     Json(req): Json<SetRole>,
 ) -> AppResult<Json<User>> {
-    if id == admin.id {
-        return Err(AppError::Validation(
-            "you cannot change your own role".into(),
-        ));
-    }
-    let mut tx = state.db.begin().await?;
-
-    let current: Option<(UserRole,)> =
-        sqlx::query_as("SELECT role FROM users WHERE id = $1 FOR UPDATE")
-            .bind(id)
-            .fetch_optional(&mut *tx)
-            .await?;
-    let (old_role,) = current.ok_or(AppError::NotFound("user"))?;
-    if old_role == req.role {
-        return Err(AppError::Conflict("user already has that role".into()));
-    }
-
-    let user = sqlx::query_as::<_, User>(
-        "UPDATE users SET role = $2, updated_at = now() WHERE id = $1 RETURNING *",
-    )
-    .bind(id)
-    .bind(req.role)
-    .fetch_one(&mut *tx)
-    .await?;
-
-    sqlx::query(
-        "UPDATE refresh_tokens SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL",
-    )
-    .bind(id)
-    .execute(&mut *tx)
-    .await?;
-
-    audit::record(
-        &mut *tx,
-        Some(admin.id),
-        "user.role_changed",
-        Some(("user", id.to_string())),
-        json!({ "from": old_role, "to": req.role }),
-    )
-    .await?;
-    tx.commit().await?;
-
-    tracing::info!(actor = %admin.id, target = %id, from = ?old_role, to = ?req.role, "user role changed");
-    Ok(Json(user))
+    Ok(Json(
+        services::admin_users::set_role(&state, &admin, id, req.role).await?,
+    ))
 }
 
 #[derive(Deserialize)]
@@ -143,35 +65,7 @@ async fn set_active(
     Path(id): Path<Uuid>,
     Json(req): Json<SetActive>,
 ) -> AppResult<Json<User>> {
-    if id == admin.id {
-        return Err(AppError::Validation(
-            "you cannot deactivate your own account".into(),
-        ));
-    }
-    let mut tx = state.db.begin().await?;
-    let user = sqlx::query_as::<_, User>(
-        "UPDATE users SET is_active = $2, updated_at = now() WHERE id = $1 RETURNING *",
-    )
-    .bind(id)
-    .bind(req.is_active)
-    .fetch_optional(&mut *tx)
-    .await?
-    .ok_or(AppError::NotFound("user"))?;
-
-    if !req.is_active {
-        sqlx::query("UPDATE refresh_tokens SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL")
-            .bind(id).execute(&mut *tx).await?;
-    }
-    audit::record(
-        &mut *tx,
-        Some(admin.id),
-        "user.active_changed",
-        Some(("user", id.to_string())),
-        json!({ "is_active": req.is_active }),
-    )
-    .await?;
-    tx.commit().await?;
-
-    tracing::info!(actor = %admin.id, target = %id, is_active = req.is_active, "user active flag changed");
-    Ok(Json(user))
+    Ok(Json(
+        services::admin_users::set_active(&state, &admin, id, req.is_active).await?,
+    ))
 }

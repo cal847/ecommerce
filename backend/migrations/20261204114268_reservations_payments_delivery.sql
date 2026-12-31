@@ -32,6 +32,7 @@ CREATE TABLE payments (
 );
 CREATE INDEX payments_order_idx ON payments(order_id);
 CREATE INDEX payments_pending_idx ON payments(created_at) WHERE status = 'pending';
+CREATE UNIQUE INDEX payments_one_pending_per_order ON payments(order_id) WHERE status = 'pending';
 
 CREATE TYPE delivery_status AS ENUM ('unassigned', 'assigned', 'picked_up', 'delivered', 'failed');
 
