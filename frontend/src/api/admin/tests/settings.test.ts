@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { json, pair, resetAuthState, stubFetch } from "../test-utils";
-import { tokenStore } from "../auth/tokens";
-import { updateSettings, validateMpesaPatch, type MpesaAccount, type SettingsPatch } from "./settings";
+import { json, pair, resetAuthState, stubFetch } from "../../test-utils";
+import { tokenStore } from "../../auth/tokens";
+import { updateSettings, validateMpesaPatch, type MpesaAccount, type SettingsPatch } from "../settings";
 
 beforeEach(() => {
   resetAuthState();

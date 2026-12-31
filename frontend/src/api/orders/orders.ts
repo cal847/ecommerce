@@ -179,6 +179,14 @@ export const ORDER_STATUS_LABEL: Record<OrderStatus, string> = {
   cancelled: "Cancelled",
 };
 
+export const DELIVERY_STATUS_LABEL: Record<DeliveryStatus, string> = {
+  unassigned: "Waiting for a rider",
+  assigned: "Rider assigned",
+  picked_up: "On the way",
+  delivered: "Delivered",
+  failed: "Delivery failed",
+};
+
 export const canCancel = (o: Pick<Order, "status">) => o.status === "pending_payment";
 
 /** True while the stock hold is still running, so paying can work. */

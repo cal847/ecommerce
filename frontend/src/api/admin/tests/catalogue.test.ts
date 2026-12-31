@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bearer, json, pair, resetAuthState, stubFetch } from "../test-utils";
-import { tokenStore } from "../auth/tokens";
+import { bearer, json, pair, resetAuthState, stubFetch } from "../../test-utils";
+import { tokenStore } from "../../auth/tokens";
 import {
   adjustStock, createProduct, deactivateProduct, listAdminProducts, updateProduct, updateVariant,
   type CreateProductInput, type StockAdjustment,
-} from "./catalogue";
+} from "../catalogue";
 
 beforeEach(() => {
   resetAuthState();

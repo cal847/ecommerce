@@ -9,7 +9,7 @@ use chrono::{DateTime, NaiveDate, Utc};
 use sqlx::{PgConnection, PgExecutor, Postgres, QueryBuilder};
 
 /// One row per bucket between the dates, zero-filled. Each order has exactly one `paid` history row
-/// (the state machine only allows paid from pending_payment), so nothing is counted twice.
+/// so nothing is counted twice.
 pub async fn revenue_series(
     db: impl PgExecutor<'_>,
     unit: &str,
@@ -47,7 +47,7 @@ pub async fn revenue_series(
     .await?)
 }
 
-/// (orders, revenue_cents) paid inside [from, to).
+/// (orders, revenue_cents) paid inside [from, to].
 pub async fn revenue_total(
     db: impl PgExecutor<'_>,
     from: DateTime<Utc>,

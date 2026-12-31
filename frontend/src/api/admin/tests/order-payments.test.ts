@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { json, pair, resetAuthState, stubFetch } from "../test-utils";
-import { tokenStore } from "../auth/tokens";
-import { listAdminOrders, startProcessing } from "./orders";
-import { describeReview, listAdminPayments, resolvePayment, REVIEW_GUIDANCE } from "./payments";
+import { json, pair, resetAuthState, stubFetch } from "../../test-utils";
+import { tokenStore } from "../../auth/tokens";
+import { listAdminOrders, startProcessing } from "../orders";
+import { describeReview, listAdminPayments, resolvePayment, REVIEW_GUIDANCE } from "../payments";
 
 beforeEach(() => {
   resetAuthState();
