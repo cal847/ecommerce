@@ -27,7 +27,9 @@ async fn auth_is_rate_limited_per_ip(pool: PgPool) {
     }
 
     assert!(
-        statuses[..5].iter().all(|s| *s == StatusCode::UNPROCESSABLE_ENTITY),
+        statuses[..5]
+            .iter()
+            .all(|s| *s == StatusCode::UNPROCESSABLE_ENTITY),
         "{statuses:?}"
     );
     assert_eq!(statuses[5], StatusCode::TOO_MANY_REQUESTS, "{statuses:?}");

@@ -29,11 +29,27 @@ use uuid::Uuid;
 pub const SECRET: &str = "test-secret-test-secret-test-secret-123";
 pub const CALLBACK_SECRET: &str = "test-callback-secret-test-callback-1234";
 
+pub async fn user_with_token(pool: &PgPool, role: UserRole) -> (Uuid, String) {
+    let id: Uuid =
+        sqlx::query_scalar("INSERT INTO users (email, role) VALUES ($1, $2) RETURNING id")
+            .bind(format!("{}@test.local", Uuid::new_v4()))
+            .bind(role)
+            .fetch_one(pool)
+            .await
+            .unwrap();
+    (id, jwt::issue_access(SECRET, id, role, 900).unwrap())
+}
+
+pub async fn user_token(pool: &PgPool, role: UserRole) -> String {
+    user_with_token(pool, role).await.1
+}
 
 pub fn mpesa_cfg() -> MpesaConfig {
     MpesaConfig {
         env: MpesaEnv::Sandbox,
-        consumer_key: "k".into(), consumer_secret: "s".into(), passkey: "p".into(),
+        consumer_key: "k".into(),
+        consumer_secret: "s".into(),
+        passkey: "p".into(),
         callback_base_url: "https://example.test".into(),
         callback_secret: CALLBACK_SECRET.into(),
     }
@@ -56,10 +72,18 @@ impl MpesaGateway for FakeMpesa {
         }
         self.pushes.lock().unwrap().push(req);
         let n = self.counter.fetch_add(1, Ordering::SeqCst);
-        Ok(StkPushAccepted { merchant_request_id: format!("m-{n}"), checkout_request_id: format!("ws_CO_{n}") })
+        Ok(StkPushAccepted {
+            merchant_request_id: format!("m-{n}"),
+            checkout_request_id: format!("ws_CO_{n}"),
+        })
     }
     async fn stk_query(&self, _req: StkQueryRequest) -> Result<QueryResult, GatewayError> {
-        Ok(self.query_result.lock().unwrap().clone().unwrap_or(QueryResult::Processing))
+        Ok(self
+            .query_result
+            .lock()
+            .unwrap()
+            .clone()
+            .unwrap_or(QueryResult::Processing))
     }
 }
 
@@ -91,18 +115,6 @@ pub fn app(pool: PgPool) -> Router {
 
 pub fn app_with(pool: PgPool, gateway: Arc<dyn MpesaGateway>) -> Router {
     backend::routes::router(state_with(pool, gateway))
-}
-
-/// Inserts a user directly (no argon2 cost) and returns a valid access token.
-pub async fn user_token(pool: &PgPool, role: UserRole) -> String {
-    let id: Uuid =
-        sqlx::query_scalar("INSERT INTO users (email, role) VALUES ($1, $2) RETURNING id")
-            .bind(format!("{}@test.local", Uuid::new_v4()))
-            .bind(role)
-            .fetch_one(pool)
-            .await
-            .unwrap();
-    jwt::issue_access(SECRET, id, role, 900).unwrap()
 }
 
 pub async fn send_full(

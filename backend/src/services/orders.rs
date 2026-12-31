@@ -15,7 +15,14 @@ pub enum Access {
 }
 
 pub async fn load_view(conn: &mut PgConnection, id: Uuid) -> AppResult<OrderView> {
-    repositories::orders::load_view(conn, id).await
+    let parts = repositories::orders::load_view(&mut *conn, id).await?;
+    let delivery = crate::services::deliveries::tracking(&mut *conn, id).await?;
+    Ok(OrderView {
+        order: parts.order,
+        items: parts.items,
+        payment_expires_at: parts.payment_expires_at,
+        delivery,
+    })
 }
 
 /// Wrong token, wrong phone and someone else's order are all the same "not found",

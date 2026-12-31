@@ -58,6 +58,11 @@ pub async fn set_role(
         .ok_or(AppError::NotFound("user"))?;
     if old_role == role {
         return Err(AppError::Conflict("user already has that role".into()));
+    } 
+    if  old_role == UserRole::Rider   // for set_active: also require `!req.is_active`
+        && repositories::deliveries::has_active_for_rider(&mut *tx, id).await?
+    {
+        return Err(AppError::Conflict("this rider has active deliveries; reassign them first".into()));
     }
 
     let user = repositories::users::update_role(&mut tx, id, role).await?;
@@ -88,6 +93,11 @@ pub async fn set_active(
     }
 
     let mut tx = state.db.begin().await?;
+    if !active && repositories::deliveries::has_active_for_rider(&mut *tx, id).await? {
+        return Err(AppError::Conflict(
+            "this rider has active deliveries; reassign them first".into(),
+        ));
+    }
     let user = repositories::users::set_active(&mut tx, id, active)
         .await?
         .ok_or(AppError::NotFound("user"))?;

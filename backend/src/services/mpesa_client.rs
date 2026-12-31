@@ -1,15 +1,15 @@
 //! The only file that talks to Safaricom. Hidden behind a trait so tests use a fake.
-use std::time::{Duration, Instant};
-use async_trait::async_trait;
-use base64::{engine::general_purpose::STANDARD as B64, Engine};
-use chrono::{FixedOffset, Utc};
-use serde::Deserialize;
-use serde_json::{json, Value};
-use tokio::sync::RwLock;
 use crate::{
     config::{MpesaConfig, MpesaEnv},
-    models::mpesa::{as_code, MpesaKind},
+    models::mpesa::{MpesaKind, as_code},
 };
+use async_trait::async_trait;
+use base64::{Engine, engine::general_purpose::STANDARD as B64};
+use chrono::{FixedOffset, Utc};
+use serde::Deserialize;
+use serde_json::{Value, json};
+use std::time::{Duration, Instant};
+use tokio::sync::RwLock;
 
 #[derive(Debug, Clone)]
 pub struct StkPushRequest {
@@ -60,14 +60,22 @@ pub trait MpesaGateway: Send + Sync {
 
 fn timestamp() -> String {
     let eat = FixedOffset::east_opt(3 * 3600).expect("valid offset");
-    Utc::now().with_timezone(&eat).format("%Y%m%d%H%M%S").to_string()
+    Utc::now()
+        .with_timezone(&eat)
+        .format("%Y%m%d%H%M%S")
+        .to_string()
 }
 
 fn password(shortcode: &str, passkey: &str, ts: &str) -> String {
     B64.encode(format!("{shortcode}{passkey}{ts}"))
 }
 
-pub fn build_push_body(passkey: &str, callback_url: &str, ts: &str, r: &StkPushRequest) -> Result<Value, GatewayError> {
+pub fn build_push_body(
+    passkey: &str,
+    callback_url: &str,
+    ts: &str,
+    r: &StkPushRequest,
+) -> Result<Value, GatewayError> {
     let bad = |what: &str| GatewayError::Rejected(format!("invalid {what}"));
     let shortcode: u64 = r.shortcode.parse().map_err(|_| bad("shortcode"))?;
     let phone: u64 = r.payer_phone.parse().map_err(|_| bad("phone"))?;
@@ -75,7 +83,10 @@ pub fn build_push_body(passkey: &str, callback_url: &str, ts: &str, r: &StkPushR
         MpesaKind::Paybill => ("CustomerPayBillOnline", shortcode),
         MpesaKind::Till => {
             let till = r.till_number.as_deref().ok_or_else(|| bad("till number"))?;
-            ("CustomerBuyGoodsOnline", till.parse().map_err(|_| bad("till number"))?)
+            (
+                "CustomerBuyGoodsOnline",
+                till.parse().map_err(|_| bad("till number"))?,
+            )
         }
     };
     Ok(json!({
@@ -97,27 +108,51 @@ pub fn parse_push_response(status: u16, text: &str) -> Result<StkPushAccepted, G
     let v: Value = serde_json::from_str(text)
         .map_err(|_| GatewayError::Unavailable(format!("unreadable response (HTTP {status})")))?;
     if (200..300).contains(&status) && v["ResponseCode"].as_str() == Some("0") {
-        return match (v["MerchantRequestID"].as_str(), v["CheckoutRequestID"].as_str()) {
-            (Some(m), Some(c)) => Ok(StkPushAccepted { merchant_request_id: m.into(), checkout_request_id: c.into() }),
-            _ => Err(GatewayError::Unavailable("accepted but no request ids returned".into())),
+        return match (
+            v["MerchantRequestID"].as_str(),
+            v["CheckoutRequestID"].as_str(),
+        ) {
+            (Some(m), Some(c)) => Ok(StkPushAccepted {
+                merchant_request_id: m.into(),
+                checkout_request_id: c.into(),
+            }),
+            _ => Err(GatewayError::Unavailable(
+                "accepted but no request ids returned".into(),
+            )),
         };
     }
-    let msg = v["errorMessage"].as_str().or(v["ResponseDescription"].as_str()).unwrap_or("request refused").to_string();
-    if status >= 500 { Err(GatewayError::Unavailable(msg)) } else { Err(GatewayError::Rejected(msg)) }
+    let msg = v["errorMessage"]
+        .as_str()
+        .or(v["ResponseDescription"].as_str())
+        .unwrap_or("request refused")
+        .to_string();
+    if status >= 500 {
+        Err(GatewayError::Unavailable(msg))
+    } else {
+        Err(GatewayError::Rejected(msg))
+    }
 }
 
 pub fn parse_query_response(status: u16, text: &str) -> Result<QueryResult, GatewayError> {
     let v: Value = serde_json::from_str(text)
         .map_err(|_| GatewayError::Unavailable(format!("unreadable response (HTTP {status})")))?;
-    if (200..300).contains(&status) 
-        && let Some(code) = v.get("ResultCode").and_then(as_code) {
-            let desc = v["ResultDesc"].as_str().unwrap_or("").to_string();
-            return Ok(QueryResult::Finished { code, desc });
-        }
-    
+    if (200..300).contains(&status)
+        && let Some(code) = v.get("ResultCode").and_then(as_code)
+    {
+        let desc = v["ResultDesc"].as_str().unwrap_or("").to_string();
+        return Ok(QueryResult::Finished { code, desc });
+    }
+
     // Daraja answers "still being processed" with an error body, not a result.
-    let msg = v["errorMessage"].as_str().unwrap_or("no result").to_string();
-    if msg.to_lowercase().contains("being processed") { Ok(QueryResult::Processing) } else { Err(GatewayError::Unavailable(msg)) }
+    let msg = v["errorMessage"]
+        .as_str()
+        .unwrap_or("no result")
+        .to_string();
+    if msg.to_lowercase().contains("being processed") {
+        Ok(QueryResult::Processing)
+    } else {
+        Err(GatewayError::Unavailable(msg))
+    }
 }
 
 // ---------- the real client ----------
@@ -140,7 +175,11 @@ impl DarajaClient {
             .timeout(Duration::from_secs(10))
             .build()
             .expect("valid reqwest client");
-        Self { http, cfg, token: RwLock::new(None) }
+        Self {
+            http,
+            cfg,
+            token: RwLock::new(None),
+        }
     }
 
     fn base(&self) -> &'static str {
@@ -152,36 +191,67 @@ impl DarajaClient {
 
     /// Contains the secret. Never log this.
     fn callback_url(&self) -> String {
-        format!("{}/payments/callback/{}", self.cfg.callback_base_url.trim_end_matches('/'), self.cfg.callback_secret)
+        format!(
+            "{}/payments/callback/{}",
+            self.cfg.callback_base_url.trim_end_matches('/'),
+            self.cfg.callback_secret
+        )
     }
 
     async fn access_token(&self) -> Result<String, GatewayError> {
-        if let Some((tok, expires)) = &*self.token.read().await 
-            && Instant::now() < *expires {
-                return Ok(tok.clone());
-            }
-        
-        #[derive(Deserialize)]
-        struct Token { access_token: String, expires_in: String }
+        if let Some((tok, expires)) = &*self.token.read().await
+            && Instant::now() < *expires
+        {
+            return Ok(tok.clone());
+        }
 
-        let res = self.http
-            .get(format!("{}/oauth/v1/generate?grant_type=client_credentials", self.base()))
+        #[derive(Deserialize)]
+        struct Token {
+            access_token: String,
+            expires_in: String,
+        }
+
+        let res = self
+            .http
+            .get(format!(
+                "{}/oauth/v1/generate?grant_type=client_credentials",
+                self.base()
+            ))
             .basic_auth(&self.cfg.consumer_key, Some(&self.cfg.consumer_secret))
-            .send().await.map_err(unavailable)?;
+            .send()
+            .await
+            .map_err(unavailable)?;
         if !res.status().is_success() {
-            return Err(GatewayError::Unavailable(format!("token request returned HTTP {}", res.status().as_u16())));
+            return Err(GatewayError::Unavailable(format!(
+                "token request returned HTTP {}",
+                res.status().as_u16()
+            )));
         }
         let t: Token = res.json().await.map_err(unavailable)?;
-        let ttl = t.expires_in.parse::<u64>().unwrap_or(3000).saturating_sub(60).max(30);
-        *self.token.write().await = Some((t.access_token.clone(), Instant::now() + Duration::from_secs(ttl)));
+        let ttl = t
+            .expires_in
+            .parse::<u64>()
+            .unwrap_or(3000)
+            .saturating_sub(60)
+            .max(30);
+        *self.token.write().await = Some((
+            t.access_token.clone(),
+            Instant::now() + Duration::from_secs(ttl),
+        ));
         Ok(t.access_token)
     }
 
     async fn post(&self, path: &str, body: &Value) -> Result<(u16, String), GatewayError> {
         for attempt in 0..2 {
             let token = self.access_token().await?;
-            let res = self.http.post(format!("{}{}", self.base(), path))
-                .bearer_auth(token).json(body).send().await.map_err(unavailable)?;
+            let res = self
+                .http
+                .post(format!("{}{}", self.base(), path))
+                .bearer_auth(token)
+                .json(body)
+                .send()
+                .await
+                .map_err(unavailable)?;
             let status = res.status().as_u16();
             if status == 401 && attempt == 0 {
                 *self.token.write().await = None; // token went stale early: fetch a new one and retry once
@@ -220,46 +290,94 @@ mod tests {
 
     fn req(kind: MpesaKind, till: Option<&str>) -> StkPushRequest {
         StkPushRequest {
-            kind, shortcode: "174379".into(), till_number: till.map(Into::into),
-            amount_shillings: 120, payer_phone: "254712345678".into(),
-            account_ref: "ORD1001".into(), description: "Order payment".into(),
+            kind,
+            shortcode: "174379".into(),
+            till_number: till.map(Into::into),
+            amount_shillings: 120,
+            payer_phone: "254712345678".into(),
+            account_ref: "ORD1001".into(),
+            description: "Order payment".into(),
         }
     }
 
     #[test]
     fn paybill_body() {
-        let b = build_push_body("pk", "https://x/cb", "20261221101500", &req(MpesaKind::Paybill, None)).unwrap();
+        let b = build_push_body(
+            "pk",
+            "https://x/cb",
+            "20261221101500",
+            &req(MpesaKind::Paybill, None),
+        )
+        .unwrap();
         assert_eq!(b["TransactionType"], "CustomerPayBillOnline");
-        assert_eq!((b["BusinessShortCode"].as_u64(), b["PartyB"].as_u64()), (Some(174379), Some(174379)));
+        assert_eq!(
+            (b["BusinessShortCode"].as_u64(), b["PartyB"].as_u64()),
+            (Some(174379), Some(174379))
+        );
         assert_eq!(b["Password"], B64.encode("174379pk20261221101500"));
-        assert_eq!((b["Amount"].as_i64(), b["PartyA"].as_u64()), (Some(120), Some(254712345678)));
+        assert_eq!(
+            (b["Amount"].as_i64(), b["PartyA"].as_u64()),
+            (Some(120), Some(254712345678))
+        );
     }
 
     #[test]
     fn till_body_pays_the_till_not_the_store_number() {
-        let b = build_push_body("pk", "https://x/cb", "20261221101500", &req(MpesaKind::Till, Some("5551234"))).unwrap();
+        let b = build_push_body(
+            "pk",
+            "https://x/cb",
+            "20261221101500",
+            &req(MpesaKind::Till, Some("5551234")),
+        )
+        .unwrap();
         assert_eq!(b["TransactionType"], "CustomerBuyGoodsOnline");
-        assert_eq!((b["BusinessShortCode"].as_u64(), b["PartyB"].as_u64()), (Some(174379), Some(5551234)));
+        assert_eq!(
+            (b["BusinessShortCode"].as_u64(), b["PartyB"].as_u64()),
+            (Some(174379), Some(5551234))
+        );
         assert!(build_push_body("pk", "u", "t", &req(MpesaKind::Till, None)).is_err());
     }
 
     #[test]
     fn push_responses() {
         let ok = r#"{"MerchantRequestID":"m1","CheckoutRequestID":"ws_CO_1","ResponseCode":"0","ResponseDescription":"Success"}"#;
-        assert_eq!(parse_push_response(200, ok).unwrap().checkout_request_id, "ws_CO_1");
+        assert_eq!(
+            parse_push_response(200, ok).unwrap().checkout_request_id,
+            "ws_CO_1"
+        );
         let refused = r#"{"requestId":"r","errorCode":"400.002.02","errorMessage":"Bad Request - Invalid PhoneNumber"}"#;
-        assert!(matches!(parse_push_response(400, refused), Err(GatewayError::Rejected(_))));
-        assert!(matches!(parse_push_response(500, refused), Err(GatewayError::Unavailable(_))));
-        assert!(matches!(parse_push_response(200, "<html>"), Err(GatewayError::Unavailable(_))));
+        assert!(matches!(
+            parse_push_response(400, refused),
+            Err(GatewayError::Rejected(_))
+        ));
+        assert!(matches!(
+            parse_push_response(500, refused),
+            Err(GatewayError::Unavailable(_))
+        ));
+        assert!(matches!(
+            parse_push_response(200, "<html>"),
+            Err(GatewayError::Unavailable(_))
+        ));
     }
 
     #[test]
     fn query_responses() {
-        let done = r#"{"ResponseCode":"0","ResultCode":"1032","ResultDesc":"Request cancelled by user"}"#;
-        assert!(matches!(parse_query_response(200, done), Ok(QueryResult::Finished { code: 1032, .. })));
-        let busy = r#"{"errorCode":"500.001.1001","errorMessage":"The transaction is being processed"}"#;
-        assert!(matches!(parse_query_response(500, busy), Ok(QueryResult::Processing)));
+        let done =
+            r#"{"ResponseCode":"0","ResultCode":"1032","ResultDesc":"Request cancelled by user"}"#;
+        assert!(matches!(
+            parse_query_response(200, done),
+            Ok(QueryResult::Finished { code: 1032, .. })
+        ));
+        let busy =
+            r#"{"errorCode":"500.001.1001","errorMessage":"The transaction is being processed"}"#;
+        assert!(matches!(
+            parse_query_response(500, busy),
+            Ok(QueryResult::Processing)
+        ));
         let other = r#"{"errorCode":"404.001.03","errorMessage":"Invalid Access Token"}"#;
-        assert!(matches!(parse_query_response(404, other), Err(GatewayError::Unavailable(_))));
+        assert!(matches!(
+            parse_query_response(404, other),
+            Err(GatewayError::Unavailable(_))
+        ));
     }
 }

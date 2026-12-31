@@ -1,3 +1,4 @@
+use crate::models::delivery::DeliveryTracking;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -90,6 +91,7 @@ pub struct OrderView {
     pub order: Order,
     pub items: Vec<OrderItem>,
     pub payment_expires_at: Option<DateTime<Utc>>,
+    pub delivery: Option<DeliveryTracking>,
 }
 
 #[derive(sqlx::FromRow)]
