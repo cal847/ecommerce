@@ -1,7 +1,7 @@
 use crate::{error::AppResult, models::settings::ShopSettings};
 use sqlx::PgConnection;
 
-const COLS: &str = "shop_name, reservation_ttl_minutes, min_order_cents, delivery_fee_cents, free_delivery_threshold_cents";
+const COLS: &str = "shop_name, reservation_ttl_minutes, min_order_cents, delivery_fee_cents, free_delivery_threshold_cents, low_stock_threshold";
 
 pub async fn get(conn: &mut PgConnection) -> AppResult<ShopSettings> {
     Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
@@ -17,6 +17,7 @@ pub async fn update(
     reservation_ttl_minutes: Option<i32>,
     min_order_cents: Option<i64>,
     delivery_fee_cents: Option<i64>,
+    low_stock_threshold: Option<i32>,
     free_delivery_threshold_cents: Option<i64>,
 ) -> AppResult<ShopSettings> {
     Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
@@ -28,7 +29,8 @@ pub async fn update(
             free_delivery_threshold_cents = CASE
                 WHEN $5::bigint IS NULL THEN free_delivery_threshold_cents
                 WHEN $5 = 0 THEN NULL
-                ELSE $5 END
+                ELSE $5 END,
+            low_stock_threshold = COALESCE($6, low_stock_threshold)
          RETURNING {COLS}"
     )))
     .bind(name)
@@ -36,6 +38,7 @@ pub async fn update(
     .bind(min_order_cents)
     .bind(delivery_fee_cents)
     .bind(free_delivery_threshold_cents)
+    .bind(low_stock_threshold)
     .fetch_one(&mut *conn)
     .await?)
 }

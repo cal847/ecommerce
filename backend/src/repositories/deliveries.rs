@@ -91,11 +91,7 @@ pub async fn tracking_row(
 
 // ---------- rider's own list ----------
 
-fn push_rider_filter(
-    qb: &mut QueryBuilder<Postgres>,
-    rider: Uuid,
-    status: Option<DeliveryStatus>,
-) {
+fn push_rider_filter(qb: &mut QueryBuilder<Postgres>, rider: Uuid, status: Option<DeliveryStatus>) {
     qb.push(" WHERE d.rider_id = ").push_bind(rider);
     match status {
         Some(s) => {

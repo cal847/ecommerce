@@ -1,4 +1,5 @@
 pub mod admin_catalogue;
+pub mod analytics;
 pub mod audit;
 pub mod auth;
 pub mod cart;
